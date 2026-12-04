@@ -11,8 +11,12 @@ from app.core.tz import get_wib_now, get_wib_today
 from app.db.session import AsyncSessionLocal
 from app.models.conversation import Conversation, ConversationSummary, Message, MessageType
 from app.models.dass import DASSAssessment
+from app.models.enums import SafetyEventStatus, SafetyEventType, VoiceSessionStatus
+from app.models.safety import SafetyEvent
 from app.models.user import User
+from app.models.voice import VoiceSession
 from app.services.call.stream_buffer import audio_buffer_service
+from app.services.coin.user_activity_metrics import canonical_voice_session_uuid
 from app.services.dass import DASSService
 from app.services.diary import DiaryGeneratorService
 from app.services.emotion import EmotionAnalyzerService, MLEmotionDetectorService
@@ -118,6 +122,7 @@ class CallPersistenceService:
                         )
 
                     # Always create a NEW distinct Conversation record for this new voice session
+                    now_utc = datetime.now(UTC)
                     now_str = get_wib_now().strftime("%d %b %Y %H:%M")
                     new_conv = Conversation(
                         user_id=user.id,
@@ -128,9 +133,25 @@ class CallPersistenceService:
                     await db.refresh(new_conv)
 
                     session.db_conversation_id = new_conv.id
+                    voice_session_id = canonical_voice_session_uuid(session.session_id)
+                    existing_vs_res = await db.execute(
+                        select(VoiceSession).where(VoiceSession.id == voice_session_id)
+                    )
+                    voice_session = existing_vs_res.scalar_one_or_none()
+                    if voice_session is None:
+                        voice_session = VoiceSession(
+                            id=voice_session_id,
+                            user_id=user.id,
+                            conversation_id=new_conv.id,
+                            status=VoiceSessionStatus.ACTIVE.value,
+                            started_at=now_utc,
+                        )
+                        db.add(voice_session)
+                        await db.commit()
+                    session.db_voice_session_id = voice_session.id
                     logger.info(
                         f"📜 [NEW VOICE CONVERSATION CREATED] Session {session.session_id}: "
-                        f"Created Conversation ID {new_conv.id} ('{new_conv.title}') in DB"
+                        f"Created Conversation ID {new_conv.id} ('{new_conv.title}') & VoiceSession {voice_session.id} in DB"
                     )
 
             session.is_history_loaded = True
@@ -196,25 +217,105 @@ class CallPersistenceService:
             logger.error(f"⚠️ [SAVE MSG EXCEPTION] Session {session.session_id}: {e}")
 
     @staticmethod
-    async def update_session_end(db_conversation_id: Any, duration_seconds: int | None = None) -> None:
-        """Update last_message_at based on actual duration upon session completion."""
-        if not db_conversation_id:
+    async def update_session_end(
+        db_conversation_id: Any,
+        duration_seconds: int | None = None,
+        db_voice_session_id: Any = None,
+    ) -> None:
+        """Update last_message_at and close VoiceSession (ended_at/status) upon completion or disconnect."""
+        if not db_conversation_id and not db_voice_session_id:
             return
         try:
             async with AsyncSessionLocal() as db:
-                query = select(Conversation).where(Conversation.id == db_conversation_id)
-                res = await db.execute(query)
-                conv = res.scalar_one_or_none()
-                if conv:
-                    now = datetime.now(UTC)
+                now = datetime.now(UTC)
+                changed = False
+
+                if db_conversation_id:
+                    query = select(Conversation).where(Conversation.id == db_conversation_id)
+                    res = await db.execute(query)
+                    conv = res.scalar_one_or_none()
+                    if conv:
+                        if duration_seconds and duration_seconds > 0:
+                            conv.last_message_at = conv.started_at + timedelta(seconds=duration_seconds)
+                        elif conv.last_message_at is None:
+                            conv.last_message_at = now
+                        changed = True
+
+                vs_stmt = (
+                    select(VoiceSession).where(VoiceSession.id == db_voice_session_id)
+                    if db_voice_session_id
+                    else select(VoiceSession).where(VoiceSession.conversation_id == db_conversation_id)
+                )
+                vs_res = await db.execute(vs_stmt)
+                voice_session = vs_res.scalar_one_or_none()
+                if voice_session and voice_session.ended_at is None:
                     if duration_seconds and duration_seconds > 0:
-                        conv.last_message_at = conv.started_at + timedelta(seconds=duration_seconds)
+                        voice_session.ended_at = voice_session.started_at + timedelta(
+                            seconds=duration_seconds
+                        )
                     else:
-                        conv.last_message_at = now
+                        voice_session.ended_at = now
+                    voice_session.status = VoiceSessionStatus.COMPLETED.value
+                    changed = True
+
+                if changed:
                     await db.commit()
-                    logger.info(f"⏱️ [SESSION END DURATION PERSISTED]: Updated last_message_at to {conv.last_message_at}")
+                    logger.info(
+                        f"⏱️ [SESSION END DURATION PERSISTED]: conversation={db_conversation_id}, voice_session={db_voice_session_id}"
+                    )
         except Exception as e:
             logger.error(f"⚠️ [UPDATE SESSION END EXCEPTION]: {e}")
+
+    @staticmethod
+    async def record_safety_event(
+        session: Any,
+        risk_level: str,
+        risk_type: str | None = None,
+        reasoning: str | None = None,
+    ) -> bool:
+        """Persist an open SafetyEvent row on crisis escalation (skipped in private modes or duplicates)."""
+        if (
+            CallPersistenceService.is_private_session(session)
+            or not getattr(session, "user_id", None)
+            or getattr(session, "crisis_event_recorded", False)
+        ):
+            return False
+
+        normalized_severity = (risk_level or "high").strip().lower()
+        if normalized_severity not in ("low", "medium", "high", "critical"):
+            normalized_severity = "high"
+
+        normalized_type = (risk_type or SafetyEventType.EMERGENCY.value).strip().lower()
+        event_type_map = {
+            "suicide": SafetyEventType.SUICIDE_RISK.value,
+            "suicide_risk": SafetyEventType.SUICIDE_RISK.value,
+            "self_harm": SafetyEventType.SELF_HARM.value,
+            "violence": SafetyEventType.VIOLENCE.value,
+            "emergency": SafetyEventType.EMERGENCY.value,
+        }
+        mapped_event_type = event_type_map.get(normalized_type, SafetyEventType.EMERGENCY.value)
+
+        try:
+            async with AsyncSessionLocal() as db:
+                safety_event = SafetyEvent(
+                    user_id=session.user_id,
+                    conversation_id=getattr(session, "db_conversation_id", None),
+                    severity=normalized_severity,
+                    event_type=mapped_event_type,
+                    status=SafetyEventStatus.OPEN.value,
+                    detected_at=datetime.now(UTC),
+                    resolution_note=reasoning.strip() if reasoning else None,
+                )
+                db.add(safety_event)
+                await db.commit()
+                session.crisis_event_recorded = True
+                logger.warning(
+                    f"🚨 [SAFETY EVENT PERSISTED] Session {session.session_id}: user={session.user_id}, severity={normalized_severity}"
+                )
+                return True
+        except Exception as e:
+            logger.error(f"⚠️ [RECORD SAFETY EVENT EXCEPTION] Session {getattr(session, 'session_id', 'unknown')}: {e}")
+            return False
 
     @staticmethod
     async def sync_today_diary(session: Any) -> None:
