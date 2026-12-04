@@ -1,0 +1,133 @@
+name: Build & Deploy Web to VPS
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/web/**'
+      - '.github/workflows/deploy-web-vps.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: 'web-vps-deploy'
+  cancel-in-progress: true
+
+jobs:
+  deploy-web:
+    name: Pull, Build & Serve Web on VPS
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy Web via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USERNAME }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            cd /var/www/eva-ecosystem
+
+            echo "==> Fetching origin/main..."
+            git fetch origin main
+
+            echo "==> Preserving local changes (non-destructive)..."
+            if [ -n "$(git status --porcelain)" ]; then
+              git stash push -u -m "ci-autostash-$(date +%s)" || true
+            fi
+
+            echo "==> Fast-forward to origin/main..."
+            git merge --ff-only origin/main
+
+            cd apps/web
+
+            echo "==> Installing dependencies..."
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+            # Jika dist tidak writable (mis. milik www-data), pindahkan agar bisa dibuat ulang.
+            # Rename butuh izin tulis pada parent (apps/web), bukan pada dist itu sendiri.
+            if [ -d dist ] && [ ! -w dist ]; then
+              mv dist "dist.legacy-$(date +%s)" 2>/dev/null || true
+            fi
+
+            echo "==> Building production bundle..."
+            npm run build
+
+            echo "==> Ensuring nginx can read dist..."
+            chmod -R a+rX dist 2>/dev/null || true
+
+            echo "==> Health check..."
+            code=$(curl -s -o /dev/null -w "%{http_code}" https://hieva.web.id || true)
+            echo "HTTP status: $code"
+            if [ "$code" != "200" ]; then
+              echo "::warning::Health check returned $code"
+            fi
+
+            echo "==> Deploy selesai: $(date)"
+
+      - name: Notify Discord on Web Deploy Success
+        if: success()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL is not configured. Skipping Discord notification."
+            exit 0
+          fi
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          PAYLOAD=$(cat <<EOF
+          {
+            "embeds": [
+              {
+                "title": "🌐 Deployment Berhasil: Web Frontend VPS",
+                "description": "Frontend \`apps/web\` berhasil di-build dan disajikan Nginx di https://hieva.web.id",
+                "url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "color": 3066993,
+                "fields": [
+                  {"name": "Branch", "value": "\`main\`", "inline": true},
+                  {"name": "Commit", "value": "\`${SHORT_SHA}\`", "inline": true},
+                  {"name": "Host", "value": "172.93.219.133", "inline": true}
+                ],
+                "footer": {"text": "EVA AI VPS CD Pipeline • GitHub Actions"},
+                "timestamp": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              }
+            ],
+            "allowed_mentions": {"parse": []}
+          }
+          EOF
+          )
+          curl -s -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$DISCORD_WEBHOOK_URL"
+
+      - name: Notify Discord on Web Deploy Failure
+        if: failure()
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK_URL" ]; then
+            echo "DISCORD_WEBHOOK_URL is not configured. Skipping Discord notification."
+            exit 0
+          fi
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          PAYLOAD=$(cat <<EOF
+          {
+            "embeds": [
+              {
+                "title": "❌ Deployment Gagal: Web Frontend VPS",
+                "description": "Build/deploy \`apps/web\` gagal. Cek log GitHub Actions.",
+                "url": "https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}",
+                "color": 15158332,
+                "fields": [
+                  {"name": "Branch", "value": "\`main\`", "inline": true},
+                  {"name": "Commit", "value": "\`${SHORT_SHA}\`", "inline": true},
+                  {"name": "Host", "value": "172.93.219.133", "inline": true}
+                ],
+                "footer": {"text": "EVA AI VPS CD Pipeline • GitHub Actions"},
+                "timestamp": "$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+              }
+            ],
+            "allowed_mentions": {"parse": []}
+          }
+          EOF
+          )
+          curl -s -X POST -H "Content-Type: application/json" -d "$PAYLOAD" "$DISCORD_WEBHOOK_URL"
