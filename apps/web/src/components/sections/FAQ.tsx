@@ -1,51 +1,46 @@
-import { ChevronDown, HelpCircle, Sparkles } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { AlertCircle, ChevronDown, HelpCircle, RotateCcw, Sparkles } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Container, SectionHeading } from '@/components/ui'
-import { APP_CONFIG } from '@/config/appConfig'
-import { faqs as defaultFaqs, type FaqItem } from '@/content/landing'
 import { cn } from '@/lib/cn'
-import { fetchPublicFaqs, usePortalDb, type FaqEntry } from '@/lib/portalStore'
+import { fetchPublicFaqs, type FaqEntry } from '@/lib/portalStore'
 
 export function FAQ() {
-  const { db } = usePortalDb()
-  const [serverFaqs, setServerFaqs] = useState<FaqEntry[] | null>(null)
-  const [loadedFromServer, setLoadedFromServer] = useState(false)
+  const [faqs, setFaqs] = useState<FaqEntry[]>([])
+  const [loading, setLoading] = useState(true)
+  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(null)
+  const [userToggled, setUserToggled] = useState(false)
 
-  useEffect(() => {
-    if (APP_CONFIG.useMockData) return
+  const loadFaqs = useCallback(() => {
     let active = true
-    fetchPublicFaqs()
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return null
+        setLoading(true)
+        setErrorMsg(null)
+        return fetchPublicFaqs()
+      })
       .then((res) => {
+        if (!active || !res) return
+        setFaqs(res.items)
+        setOpenId((prev) => prev ?? res.items[0]?.id ?? null)
+      })
+      .catch((err: unknown) => {
         if (!active) return
-        if (res.fromServer) {
-          setServerFaqs(res.items)
-          setLoadedFromServer(true)
-        } else {
-          setLoadedFromServer(false)
-        }
+        setErrorMsg(err instanceof Error ? err.message : 'Gagal memuat daftar FAQ dari server.')
       })
-      .catch(() => {
-        if (active) setLoadedFromServer(false)
+      .finally(() => {
+        if (active) setLoading(false)
       })
+
     return () => {
       active = false
     }
   }, [])
 
-  const faqs: Array<FaqItem | FaqEntry> = useMemo(() => {
-    if (APP_CONFIG.useMockData) {
-      return [...(db.faqs ?? [])]
-        .filter((item) => item.isPublished)
-        .sort((a, b) => (a.sortOrder ?? 9999) - (b.sortOrder ?? 9999))
-    }
-    if (loadedFromServer && serverFaqs !== null) {
-      return serverFaqs
-    }
-    return defaultFaqs
-  }, [db.faqs, loadedFromServer, serverFaqs])
-
-  const [openId, setOpenId] = useState<string | null>(() => defaultFaqs[0]?.id ?? null)
-  const [userToggled, setUserToggled] = useState(false)
+  useEffect(() => {
+    return loadFaqs()
+  }, [loadFaqs])
 
   const activeOpenId = useMemo(() => {
     if (userToggled) {
@@ -77,7 +72,29 @@ export function FAQ() {
         />
 
         <div className="mx-auto mt-14 max-w-3xl space-y-4">
-          {faqs.length === 0 ? (
+          {loading ? (
+            <div className="space-y-3" role="status" aria-live="polite">
+              {[1, 2, 3].map((n) => (
+                <div
+                  key={n}
+                  className="h-20 animate-pulse rounded-[22px] border border-border-subtle/60 bg-white/70"
+                />
+              ))}
+            </div>
+          ) : errorMsg ? (
+            <div className="rounded-[22px] border border-[#FECACA] bg-[#FEF2F2] px-6 py-8 text-center text-body-md text-[#991B1B] shadow-subtle">
+              <AlertCircle className="mx-auto mb-2 size-6" aria-hidden="true" />
+              <p className="font-semibold">{errorMsg}</p>
+              <button
+                type="button"
+                onClick={loadFaqs}
+                className="mt-4 inline-flex cursor-pointer items-center gap-1.5 rounded-[10px] border border-[#FCA5A5] bg-white px-4 py-2 text-xs font-semibold text-[#991B1B] hover:bg-[#FEF2F2]"
+              >
+                <RotateCcw className="size-3.5" aria-hidden="true" />
+                <span>Muat Ulang FAQ</span>
+              </button>
+            </div>
+          ) : faqs.length === 0 ? (
             <div className="rounded-[20px] border border-border-subtle/80 bg-white/80 px-6 py-8 text-center text-body-md text-ink-muted shadow-subtle">
               Belum ada pertanyaan FAQ yang dipublikasikan saat ini.
             </div>

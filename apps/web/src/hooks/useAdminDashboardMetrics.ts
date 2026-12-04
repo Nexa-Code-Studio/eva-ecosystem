@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
-import { getDashboardAnalyticsBaseline, type PortalDatabase } from '@/lib/portalStore'
+import { type PortalDatabase } from '@/lib/portalStore'
+import { EMPTY_DASHBOARD_BASELINE } from '@/services/portal/emptyDatabase'
 import type {
   ActionSummary,
   DailyPoint,
@@ -13,7 +14,7 @@ import type {
 
 export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRange) {
   return useMemo(() => {
-    const baseline = getDashboardAnalyticsBaseline()
+    const baseline = EMPTY_DASHBOARD_BASELINE
     const basePoints = baseline.historySeries
     const pointMap = new Map<string, DailyPoint>()
     basePoints.forEach((p) => pointMap.set(p.date, { ...p }))

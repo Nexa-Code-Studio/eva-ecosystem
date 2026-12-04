@@ -3,70 +3,26 @@ import {
   Clock,
   Coins,
   Plus,
-  RotateCcw,
   Search,
   Sparkles,
   Wallet,
   XCircle,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { AdminActionConfirmModal, type ConfirmDialogTone } from './AdminActionConfirmModal'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
-import {
-  reviewCoinTransaction,
-  type CoinTopupTransaction,
-  type CoinTransactionStatus,
-  type PortalDatabase,
+import type {
+  CoinTransactionStatus,
+  PortalDatabase,
 } from '@/lib/portalStore'
 
 interface AdminCoinsTransactionsTabProps {
   db: PortalDatabase
-  onFeedback: (message: string) => void
   onOpenGlobalTopup?: () => void
 }
 
 type TrxFilter = 'all' | 'pending' | 'completed' | 'refunded_failed'
-
-interface PendingTrxReview {
-  trx: CoinTopupTransaction
-  nextStatus: CoinTransactionStatus
-}
-
-function getReviewModalConfig(trx: CoinTopupTransaction, nextStatus: CoinTransactionStatus): {
-  title: string
-  confirmLabel: string
-  tone: ConfirmDialogTone
-  impactSummary: string
-  defaultNote: string
-} {
-  if (nextStatus === 'completed') {
-    return {
-      title: `Konfirmasi Pelunasan ${trx.invoiceCode}?`,
-      confirmLabel: 'Ya, Konfirmasi Lunas',
-      tone: 'emerald',
-      impactSummary: `Saldo user ${trx.userDisplayName} (${trx.userCode}) akan otomatis bertambah +${trx.coinsGranted} Koin senilai Rp${trx.amountIdr.toLocaleString('id-ID')}.`,
-      defaultNote: 'Dikonfirmasi lunas oleh Admin. Saldo koin pengguna otomatis ditambahkan.',
-    }
-  }
-  if (nextStatus === 'refunded') {
-    return {
-      title: `Tandai Refund Transaksi ${trx.invoiceCode}?`,
-      confirmLabel: 'Ya, Proses Refund',
-      tone: 'amber',
-      impactSummary: `Transaksi senilai Rp${trx.amountIdr.toLocaleString('id-ID')} (${trx.coinsGranted} Koin) milik ${trx.userDisplayName} akan ditandai sebagai Refund dan penyesuaian saldo tercatat.`,
-      defaultNote: 'Dana dikembalikan (Refund) oleh Admin dan saldo koin telah disesuaikan.',
-    }
-  }
-  return {
-    title: `Batalkan Transaksi ${trx.invoiceCode}?`,
-    confirmLabel: 'Ya, Batalkan Transaksi',
-    tone: 'danger',
-    impactSummary: `Permintaan top-up +${trx.coinsGranted} Koin untuk ${trx.userDisplayName} dibatalkan tanpa penambahan saldo koin.`,
-    defaultNote: 'Transaksi dibatalkan oleh Admin.',
-  }
-}
 
 function TransactionStatusBadge({ status }: { status: CoinTransactionStatus }) {
   return (
@@ -100,12 +56,10 @@ function TransactionStatusBadge({ status }: { status: CoinTransactionStatus }) {
 
 export function AdminCoinsTransactionsTab({
   db,
-  onFeedback,
   onOpenGlobalTopup,
 }: AdminCoinsTransactionsTabProps) {
   const [trxFilter, setTrxFilter] = useState<TrxFilter>('all')
   const [trxSearch, setTrxSearch] = useState('')
-  const [pendingReview, setPendingReview] = useState<PendingTrxReview | null>(null)
   const transactionsCardRef = useRef<HTMLDivElement>(null)
 
   const kpiStats = useMemo(() => {
@@ -186,59 +140,6 @@ export function AdminCoinsTransactionsTab({
   }
 
   const isFiltered = trxFilter !== 'all' || Boolean(trxSearch.trim())
-
-  const renderTransactionActions = (trx: CoinTopupTransaction, mobile = false) => {
-    const btnHeight = mobile ? 'min-h-11 px-3 text-xs' : 'h-7 px-2.5 text-[11px]'
-
-    if (trx.status === 'pending') {
-      return (
-        <div className={cn('flex flex-wrap items-center gap-1.5', mobile ? 'w-full' : 'inline-flex justify-end')}>
-          <button
-            type="button"
-            onClick={() => setPendingReview({ trx, nextStatus: 'completed' })}
-            className={cn(
-              'inline-flex cursor-pointer items-center justify-center gap-1 rounded-[6px] bg-[#047857] font-semibold whitespace-nowrap text-white hover:bg-[#065F46]',
-              btnHeight,
-              mobile && 'flex-1',
-            )}
-          >
-            <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
-            <span>Konfirmasi Lunas</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setPendingReview({ trx, nextStatus: 'failed' })}
-            className={cn(
-              'inline-flex cursor-pointer items-center justify-center gap-1 rounded-[6px] border border-[#768396] bg-white font-semibold whitespace-nowrap text-ink-soft hover:bg-slate-50 hover:text-ink',
-              btnHeight,
-              mobile && 'flex-1',
-            )}
-          >
-            Batalkan
-          </button>
-        </div>
-      )
-    }
-
-    if (trx.status === 'completed' && trx.amountIdr > 0) {
-      return (
-        <button
-          type="button"
-          onClick={() => setPendingReview({ trx, nextStatus: 'refunded' })}
-          className={cn(
-            'inline-flex cursor-pointer items-center justify-center gap-1 rounded-[6px] border border-[#768396] bg-white font-semibold whitespace-nowrap text-ink-soft hover:border-[#B45309] hover:text-ink',
-            btnHeight,
-            mobile && 'w-full',
-          )}
-        >
-          <RotateCcw className="size-3.5 shrink-0" aria-hidden="true" />
-          <span>Tandai Refund</span>
-        </button>
-      )
-    }
-
-    return <span className="text-[11px] text-ink-muted">Selesai</span>
-  }
 
   return (
     <div className="mt-5 space-y-5">
@@ -481,8 +382,6 @@ export function AdminCoinsTransactionsTab({
                     {trx.adminNotes && (
                       <p className="text-[11px] leading-relaxed text-ink-muted">{trx.adminNotes}</p>
                     )}
-
-                    <div className="pt-1">{renderTransactionActions(trx, true)}</div>
                   </div>
                 ))}
               </div>
@@ -496,8 +395,7 @@ export function AdminCoinsTransactionsTab({
                       <th className="px-4 py-3">Pengguna</th>
                       <th className="px-4 py-3">Paket &amp; Kuota Koin</th>
                       <th className="px-4 py-3">Nominal &amp; Metode</th>
-                      <th className="px-4 py-3">Status</th>
-                      <th className="px-4 py-3 text-right">Tindakan Admin</th>
+                      <th className="px-4 py-3">Status &amp; Catatan</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E2E8F0] text-xs">
@@ -544,9 +442,6 @@ export function AdminCoinsTransactionsTab({
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3.5 text-right">
-                          {renderTransactionActions(trx, false)}
-                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -567,40 +462,6 @@ export function AdminCoinsTransactionsTab({
           onPageSizeChange={handlePageSizeChange}
         />
       </div>
-
-      {pendingReview && (
-        <AdminActionConfirmModal
-          key={`${pendingReview.trx.id}-${pendingReview.nextStatus}`}
-          isOpen
-          title={getReviewModalConfig(pendingReview.trx, pendingReview.nextStatus).title}
-          description={`Tinjauan transaksi untuk ${pendingReview.trx.userDisplayName} (${pendingReview.trx.packageName}).`}
-          impactSummary={
-            getReviewModalConfig(pendingReview.trx, pendingReview.nextStatus).impactSummary
-          }
-          confirmLabel={
-            getReviewModalConfig(pendingReview.trx, pendingReview.nextStatus).confirmLabel
-          }
-          tone={getReviewModalConfig(pendingReview.trx, pendingReview.nextStatus).tone}
-          showNoteInput
-          noteLabel="Catatan Audit Admin"
-          initialNote={getReviewModalConfig(pendingReview.trx, pendingReview.nextStatus).defaultNote}
-          onClose={() => setPendingReview(null)}
-          onConfirm={(note) => {
-            const fallbackNote = getReviewModalConfig(
-              pendingReview.trx,
-              pendingReview.nextStatus,
-            ).defaultNote
-            reviewCoinTransaction(
-              pendingReview.trx.id,
-              pendingReview.nextStatus,
-              note || fallbackNote,
-            )
-            onFeedback(
-              `Status transaksi "${pendingReview.trx.invoiceCode}" diperbarui menjadi ${pendingReview.nextStatus.toUpperCase()}.`,
-            )
-          }}
-        />
-      )}
     </div>
   )
 }

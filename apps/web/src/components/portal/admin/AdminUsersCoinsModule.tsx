@@ -1,7 +1,6 @@
 import { AlertTriangle, CheckCircle2, Coins, Plus, Search, ShieldAlert, SlidersHorizontal, XCircle } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AdminActionConfirmModal, type ConfirmDialogTone } from './AdminActionConfirmModal'
 import { AdminCoinAdjustModal } from './AdminCoinAdjustModal'
 import { AdminCoinTopupModal } from './AdminCoinTopupModal'
 import { AdminCoinsTransactionsTab } from './AdminCoinsTransactionsTab'
@@ -15,7 +14,6 @@ import {
   fetchCoinEconomyConfig,
   fetchCoinPackages,
   fetchCoinTransactions,
-  updateGeneralUserStatus,
   type AppUserStatus,
   type GeneralAppUser,
   type PortalDatabase,
@@ -28,44 +26,10 @@ interface AdminUsersCoinsModuleProps {
 
 type UserStatusFilter = 'all' | AppUserStatus
 
-interface PendingStatusChange {
-  user: GeneralAppUser
-  nextStatus: AppUserStatus
-}
-
 const STATUS_LABEL_MAP: Record<AppUserStatus, string> = {
   active: 'Aktif',
   flagged_crisis: 'Pantauan Prioritas',
   suspended: 'Ditangguhkan',
-}
-
-function getStatusModalConfig(nextStatus: AppUserStatus): {
-  title: string
-  tone: ConfirmDialogTone
-  impactSummary: string
-} {
-  if (nextStatus === 'suspended') {
-    return {
-      title: 'Tangguhkan Akun Pengguna?',
-      tone: 'danger',
-      impactSummary:
-        'Akses aplikasi mobile akan dibatasi sementara dan pengguna tidak dapat memulai sesi panggilan baru hingga akun dipulihkan.',
-    }
-  }
-  if (nextStatus === 'flagged_crisis') {
-    return {
-      title: 'Tandai Akun dalam Pantauan Prioritas?',
-      tone: 'amber',
-      impactSummary:
-        'Pengguna akan masuk daftar pemantauan krisis SafetyNet agar tim klinis dapat memprioritaskan tindak lanjut.',
-    }
-  }
-  return {
-    title: 'Pulihkan Status Akun ke Aktif Normal?',
-    tone: 'emerald',
-    impactSummary:
-      'Pengguna kembali memiliki akses normal ke seluruh fitur Voice AI EVA dan pemesanan sesi psikolog.',
-  }
 }
 
 function UserAccountStatusBadge({ status }: { status: AppUserStatus }) {
@@ -140,16 +104,27 @@ export function AdminUsersCoinsModule({
   const [topupTargetUser, setTopupTargetUser] = useState<GeneralAppUser | null>(null)
   const [isTopupModalOpen, setIsTopupModalOpen] = useState(false)
   const [adjustTargetUser, setAdjustTargetUser] = useState<GeneralAppUser | null>(null)
-  const [pendingStatusChange, setPendingStatusChange] = useState<PendingStatusChange | null>(null)
   const usersTableCardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    void fetchAdminUsers()
-    void fetchAdminPsychologists()
-    void fetchCoinTransactions()
-    void fetchCoinEconomyConfig()
-    void fetchCoinPackages()
-  }, [])
+    let active = true
+    Promise.all([
+      fetchAdminUsers(),
+      fetchAdminPsychologists(),
+      fetchCoinTransactions(),
+      fetchCoinEconomyConfig(),
+      fetchCoinPackages(),
+    ]).catch((err: unknown) => {
+      if (active) {
+        onFeedback(
+          err instanceof Error ? err.message : 'Gagal memuat data pengguna & koin dari server.',
+        )
+      }
+    })
+    return () => {
+      active = false
+    }
+  }, [onFeedback])
 
   const statusCounts = useMemo(
     () => ({
@@ -201,11 +176,6 @@ export function AdminUsersCoinsModule({
     setUserSearch('')
     setStatusFilter('all')
     resetUsersPage()
-  }
-
-  const requestStatusChange = (user: GeneralAppUser, nextStatus: AppUserStatus) => {
-    if (user.accountStatus === nextStatus) return
-    setPendingStatusChange({ user, nextStatus })
   }
 
   const pendingCoinTransactionsCount = useMemo(
@@ -411,7 +381,7 @@ export function AdminUsersCoinsModule({
                         {usr.voiceSessionsCount} sesi suara · Streak {usr.questStreakDays} hari · Aktif {usr.lastActiveAt}
                       </p>
 
-                      <div className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-3">
+                      <div className="grid grid-cols-2 gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => {
@@ -431,23 +401,6 @@ export function AdminUsersCoinsModule({
                           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                           <span>Sesuaikan</span>
                         </button>
-                        <div>
-                          <label htmlFor={`mobile-status-${usr.id}`} className="sr-only">
-                            Ubah status {usr.displayName}
-                          </label>
-                          <select
-                            id={`mobile-status-${usr.id}`}
-                            value={usr.accountStatus}
-                            onChange={(e) =>
-                              requestStatusChange(usr, e.target.value as AppUserStatus)
-                            }
-                            className="min-h-11 w-full rounded-[8px] border border-[#768396] bg-white px-2.5 text-xs font-semibold text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                          >
-                            <option value="active">Aktif Normal</option>
-                            <option value="flagged_crisis">Pantauan Prioritas</option>
-                            <option value="suspended">Tangguhkan Akun</option>
-                          </select>
-                        </div>
                       </div>
                     </div>
                   ))}
@@ -529,18 +482,6 @@ export function AdminUsersCoinsModule({
                                 <SlidersHorizontal className="size-3.5" aria-hidden="true" />
                                 <span>Sesuaikan</span>
                               </button>
-                              <select
-                                aria-label={`Ubah status ${usr.displayName}`}
-                                value={usr.accountStatus}
-                                onChange={(e) =>
-                                  requestStatusChange(usr, e.target.value as AppUserStatus)
-                                }
-                                className="h-8 rounded-[6px] border border-[#768396] bg-white px-2 text-xs font-semibold text-ink focus:border-primary focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary"
-                              >
-                                <option value="active">Aktif</option>
-                                <option value="flagged_crisis">Pantauan</option>
-                                <option value="suspended">Tangguhkan</option>
-                              </select>
                             </div>
                           </td>
                         </tr>
@@ -566,7 +507,6 @@ export function AdminUsersCoinsModule({
       ) : (
         <AdminCoinsTransactionsTab
           db={db}
-          onFeedback={onFeedback}
           onOpenGlobalTopup={() => {
             setTopupTargetUser(null)
             setIsTopupModalOpen(true)
@@ -595,28 +535,6 @@ export function AdminUsersCoinsModule({
         onClose={() => setAdjustTargetUser(null)}
         onSuccess={onFeedback}
       />
-
-      {pendingStatusChange && (
-        <AdminActionConfirmModal
-          key={`${pendingStatusChange.user.id}-${pendingStatusChange.nextStatus}`}
-          isOpen
-          title={getStatusModalConfig(pendingStatusChange.nextStatus).title}
-          description={`Anda akan mengubah status akun "${pendingStatusChange.user.displayName}" (${pendingStatusChange.user.userCode}) dari ${STATUS_LABEL_MAP[pendingStatusChange.user.accountStatus]} menjadi ${STATUS_LABEL_MAP[pendingStatusChange.nextStatus]}.`}
-          impactSummary={getStatusModalConfig(pendingStatusChange.nextStatus).impactSummary}
-          confirmLabel={`Ya, Ubah ke ${STATUS_LABEL_MAP[pendingStatusChange.nextStatus]}`}
-          tone={getStatusModalConfig(pendingStatusChange.nextStatus).tone}
-          onClose={() => setPendingStatusChange(null)}
-          onConfirm={() => {
-            updateGeneralUserStatus(
-              pendingStatusChange.user.id,
-              pendingStatusChange.nextStatus,
-            )
-            onFeedback(
-              `Status akun "${pendingStatusChange.user.userCode}" diperbarui menjadi ${STATUS_LABEL_MAP[pendingStatusChange.nextStatus]}.`,
-            )
-          }}
-        />
-      )}
     </div>
   )
 }

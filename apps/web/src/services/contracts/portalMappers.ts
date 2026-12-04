@@ -1,4 +1,4 @@
-import { buildPsychologistCertificates } from '@/data/mock/psychologists.mock'
+import { buildPsychologistCertificates } from './counselorDocumentMappers'
 import type {
   BackendAdminSessionDto,
   BackendAdminUserDto,
@@ -15,7 +15,6 @@ import type {
   BackendPsychologistCertificateDto,
   BackendPsychologistLevelDto,
   BackendPsychologistProfileResponseDto,
-  RegisterPsychologistRequestDto,
 } from '@/types/api/contracts'
 import type {
   CertificateEvaluationSummary,
@@ -103,45 +102,6 @@ export function mapBackendPsychologistToDomain(
     status: verificationStatus === 'verified' ? (dto.is_online ? 'active' : 'on_leave') : 'inactive',
     submittedAt: dto.created_at.slice(0, 10),
     reviewedAt: dto.verified_at ? dto.verified_at.slice(0, 10) : existing?.reviewedAt,
-    documents,
-  }
-}
-
-export function buildDomainPsychologistFromRegister(
-  payload: RegisterPsychologistRequestDto,
-): Psychologist {
-  const today = new Date().toISOString().slice(0, 10)
-  const documents = buildPsychologistCertificates({
-    fullName: `${payload.full_name.trim()}, ${payload.title_degree.trim()}`,
-    strNumber: payload.str_number.trim().toUpperCase(),
-    sipNumber: payload.sip_number?.trim().toUpperCase() || null,
-    association: payload.association.trim(),
-    education: payload.education?.trim(),
-    verified: false,
-  })
-
-  return {
-    id: `psy-mandiri-${Date.now()}`,
-    fullName: payload.full_name.trim(),
-    titleDegree: payload.title_degree.trim(),
-    email: payload.email.trim(),
-    password: payload.password,
-    education: payload.education?.trim(),
-    strNumber: payload.str_number.trim().toUpperCase(),
-    sipNumber: payload.sip_number?.trim().toUpperCase() || null,
-    association: payload.association.trim(),
-    specializations: payload.specializations,
-    yearsOfExperience: payload.years_of_experience,
-    bio: payload.bio?.trim() || null,
-    certificateDocUrl: payload.certificate_doc_url?.trim() || documents[0]?.fileName || null,
-    verificationStatus: 'pending',
-    verificationNotes: null,
-    verifiedAt: null,
-    isOnline: false,
-    bufferTimeMinutes: 10,
-    coinBalance: 0,
-    status: 'inactive',
-    submittedAt: today,
     documents,
   }
 }

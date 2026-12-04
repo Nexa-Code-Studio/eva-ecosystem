@@ -7,13 +7,8 @@ export {
 } from '@/constants/portal'
 export {
   getActivePortalDataSource,
-  getAdminAccountConfig,
-  getDashboardAnalyticsBaseline,
   getPortalSession,
-  isDevToolsEnabled,
-  isQuickLoginEnabled,
   loadPortalDb,
-  resetPortalDbToDefault,
   savePortalDb,
   setPortalSession,
 } from '@/services/portal/storage'
@@ -26,26 +21,18 @@ export {
 } from '@/services/portal/pricingService'
 export {
   adjustPsychologistCoins,
-  deletePsychologist,
   fetchAdminPsychologists,
   fetchAdminPsychologistTransactions,
   reactivatePsychologistAccount,
   registerPsychologistApplication,
-  resubmitPsychologistApplication,
   reviewPsychologistVerification,
-  simulateMobilePsychologistSubmission,
   suspendPsychologistAccount,
   togglePsychologistDocumentVerified,
-  updatePsychologistStatus,
 } from '@/services/portal/psychologistService'
 export {
-  addCopingQuest,
   addFaqEntry,
-  addWaitlistEntry,
-  adjustUserCoinBalance,
   adjustUserCoins,
   deleteCoinPackage,
-  deleteCopingQuest,
   deleteFaqEntry,
   fetchAdminFaqs,
   fetchAdminUsers,
@@ -55,16 +42,12 @@ export {
   fetchConsultationSessions,
   fetchCrisisConfig,
   fetchPublicFaqs,
-  reviewCoinTransaction,
   toggleCoinPackageActive,
-  toggleCopingQuest,
   toggleFaqPublished,
   topUpUserCoins,
   updateCoinEconomyConfig,
   updateCrisisConfig,
   updateFaqEntry,
-  updateGeneralUserStatus,
-  updateWaitlistStatus,
   upsertCoinPackage,
 } from '@/services/portal/ecosystemService'
 export {

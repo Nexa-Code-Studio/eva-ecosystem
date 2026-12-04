@@ -1,5 +1,4 @@
 import { APP_CONFIG } from '@/config/appConfig'
-import { getEmptyDashboardAnalyticsBaseline } from '@/data/mock/dashboardMetrics.mock'
 import {
   mapBackendFinanceSummaryToDomain,
   mapBackendFinanceTransactionDetailToDomain,
@@ -11,7 +10,6 @@ import {
 } from '@/services/contracts/financeUtils'
 import type { IPortalDataSource } from '@/services/contracts/portalDataSource'
 import {
-  buildDomainPsychologistFromRegister,
   mapBackendAdminBoothFeedbackListToDomain,
   mapBackendAdminSessionToDomain,
   mapBackendAdminUserToDomain,
@@ -30,8 +28,7 @@ import {
   mapBackendPsychologistToDomain,
   normalizeVerificationStatus,
 } from '@/services/contracts/portalMappers'
-import { PORTAL_DB_CHANGE_EVENT } from '@/services/mock/mockPortalDataSource'
-import { EMPTY_PORTAL_DATABASE } from '@/services/portal/emptyDatabase'
+import { EMPTY_PORTAL_DATABASE, PORTAL_DB_CHANGE_EVENT } from '@/services/portal/emptyDatabase'
 import type {
   AdminCoinTopupRequestDto,
   AdminCoinTopupResultDto,
@@ -110,7 +107,6 @@ const PROD_SESSION_KEY = 'eva_portal_session_prod_v2'
 const REQUEST_TIMEOUT_MS = 6000
 
 export class RemotePortalDataSource implements IPortalDataSource {
-  readonly mode = 'remote' as const
   readonly storageKey = PROD_STORAGE_KEY
   readonly sessionKey = PROD_SESSION_KEY
   readonly apiBaseUrl = APP_CONFIG.apiBaseUrl.replace(/\/+$/, '')
@@ -204,9 +200,7 @@ export class RemotePortalDataSource implements IPortalDataSource {
             ? parsed.pricingHistory
             : EMPTY_PORTAL_DATABASE.pricingHistory,
         generalUsers: parsed.generalUsers ?? EMPTY_PORTAL_DATABASE.generalUsers,
-        copingQuests: parsed.copingQuests ?? EMPTY_PORTAL_DATABASE.copingQuests,
         crisisConfig: parsed.crisisConfig ?? EMPTY_PORTAL_DATABASE.crisisConfig,
-        waitlistEntries: parsed.waitlistEntries ?? EMPTY_PORTAL_DATABASE.waitlistEntries,
         faqs: parsed.faqs ?? EMPTY_PORTAL_DATABASE.faqs,
         coinEconomyConfig: parsed.coinEconomyConfig ?? EMPTY_PORTAL_DATABASE.coinEconomyConfig,
         coinPackages: parsed.coinPackages ?? EMPTY_PORTAL_DATABASE.coinPackages,
@@ -238,12 +232,6 @@ export class RemotePortalDataSource implements IPortalDataSource {
     return db
   }
 
-  resetSnapshot(): void {
-    if (typeof window === 'undefined') return
-    window.localStorage.setItem(this.storageKey, JSON.stringify(EMPTY_PORTAL_DATABASE))
-    window.dispatchEvent(new CustomEvent(PORTAL_DB_CHANGE_EVENT))
-  }
-
   getSession(): PortalSession | null {
     if (typeof window === 'undefined') return null
     try {
@@ -264,18 +252,6 @@ export class RemotePortalDataSource implements IPortalDataSource {
     window.dispatchEvent(new CustomEvent(PORTAL_DB_CHANGE_EVENT))
   }
 
-  getDashboardBaseline() {
-    return getEmptyDashboardAnalyticsBaseline()
-  }
-
-  getAdminAccount() {
-    return {
-      email: APP_CONFIG.demoAdminEmail,
-      password: APP_CONFIG.demoAdminPassword,
-      name: 'Administrator Pusat Ekosistem EVA',
-    }
-  }
-
   private upsertItem<T extends { id: string }>(
     list: T[],
     item: T,
@@ -292,66 +268,50 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async registerPsychologist(payload: RegisterPsychologistRequestDto): Promise<Psychologist> {
-    try {
-      const dto = await this.requestJson<BackendPsychologistProfileResponseDto>(
-        '/counselors/register',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            full_name: payload.full_name,
-            title_degree: payload.title_degree,
-            email: payload.email,
-            password: payload.password,
-            education: payload.education ?? null,
-            str_number: payload.str_number,
-            sip_number: payload.sip_number ?? null,
-            association: payload.association,
-            specializations: payload.specializations,
-            years_of_experience: payload.years_of_experience,
-            bio: payload.bio ?? null,
-            certificate_doc_url: payload.certificate_doc_url ?? null,
-          }),
-        },
-      )
+    const dto = await this.requestJson<BackendPsychologistProfileResponseDto>(
+      '/counselors/register',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: payload.full_name,
+          title_degree: payload.title_degree,
+          email: payload.email,
+          password: payload.password,
+          education: payload.education ?? null,
+          str_number: payload.str_number,
+          sip_number: payload.sip_number ?? null,
+          association: payload.association,
+          specializations: payload.specializations,
+          years_of_experience: payload.years_of_experience,
+          bio: payload.bio ?? null,
+          certificate_doc_url: payload.certificate_doc_url ?? null,
+        }),
+      },
+    )
 
-      const mapped = mapBackendPsychologistToDomain(dto, {
-        email: payload.email,
-        phone: payload.phone,
-        city: payload.city,
-        education: payload.education,
-        practiceSchedule: payload.practice_schedule,
-      })
+    const mapped = mapBackendPsychologistToDomain(dto, {
+      email: payload.email,
+      phone: payload.phone,
+      city: payload.city,
+      education: payload.education,
+      practiceSchedule: payload.practice_schedule,
+    })
 
-      this.updateSnapshot((db) => {
-        db.psychologists.unshift(mapped)
-      })
-      return mapped
-    } catch (err) {
-      // Hanya lempar ulang error validasi bisnis (4xx); fallback cache lokal jika offline
-      if (err instanceof Error && !err.name.includes('Abort') && !err.message.includes('fetch')) {
-        throw err
-      }
-      const fallback = buildDomainPsychologistFromRegister(payload)
-      this.updateSnapshot((db) => {
-        db.psychologists.unshift(fallback)
-      })
-      return fallback
-    }
+    this.updateSnapshot((db) => {
+      db.psychologists.unshift(mapped)
+    })
+    return mapped
   }
 
   async fetchAdminPsychologists(): Promise<Psychologist[]> {
-    try {
-      const list = await this.requestJson<BackendPsychologistProfileResponseDto[]>('/admin/counselors')
-      let mapped: Psychologist[] = []
-      this.updateSnapshot((db) => {
-        const existingMap = new Map(db.psychologists.map((p) => [p.id, p]))
-        mapped = list.map((dto) => mapBackendPsychologistToDomain(dto, existingMap.get(dto.id)))
-        db.psychologists = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().psychologists
-    }
+    const list = await this.requestJson<BackendPsychologistProfileResponseDto[]>('/admin/counselors')
+    let mapped: Psychologist[] = []
+    this.updateSnapshot((db) => {
+      const existingMap = new Map(db.psychologists.map((p) => [p.id, p]))
+      mapped = list.map((dto) => mapBackendPsychologistToDomain(dto, existingMap.get(dto.id)))
+      db.psychologists = mapped
+    })
+    return mapped
   }
 
   private mapCounselorTransactionDto(
@@ -502,130 +462,80 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchActivePricing(): Promise<PlatformPricingConfig> {
-    try {
-      const dto = await this.requestJson<BackendPricingConfigResponseDto>('/pricing/active')
-      const mapped = mapBackendPricingToDomain(dto)
-      this.updateSnapshot((db) => {
-        db.pricingConfig = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().pricingConfig
-    }
+    const dto = await this.requestJson<BackendPricingConfigResponseDto>('/pricing/active')
+    const mapped = mapBackendPricingToDomain(dto)
+    this.updateSnapshot((db) => {
+      db.pricingConfig = mapped
+    })
+    return mapped
   }
 
   async fetchPricingHistory(): Promise<PlatformPricingConfig[]> {
-    try {
-      const list = await this.requestJson<BackendPricingConfigResponseDto[]>('/pricing')
-      const mapped = list.map(mapBackendPricingToDomain)
-      if (mapped.length > 0) {
-        this.updateSnapshot((db) => {
-          db.pricingHistory = mapped
-        })
-      }
-      return mapped
-    } catch {
-      return this.loadSnapshot().pricingHistory
-    }
+    const list = await this.requestJson<BackendPricingConfigResponseDto[]>('/pricing')
+    const mapped = list.map(mapBackendPricingToDomain)
+    this.updateSnapshot((db) => {
+      db.pricingHistory = mapped
+    })
+    return mapped
   }
 
   async savePlatformPricing(
     payload: UpsertPlatformPricingRequestDto,
     existingConfigId?: string,
   ): Promise<PlatformPricingConfig> {
-    try {
-      const endpoint =
-        existingConfigId && existingConfigId !== 'pricing-default' && !existingConfigId.startsWith('pricing-')
-          ? `/pricing/${encodeURIComponent(existingConfigId)}`
-          : '/pricing'
-      const method = endpoint.startsWith('/pricing/') ? 'PUT' : 'POST'
+    const endpoint =
+      existingConfigId && existingConfigId !== 'pricing-default' && !existingConfigId.startsWith('pricing-')
+        ? `/pricing/${encodeURIComponent(existingConfigId)}`
+        : '/pricing'
+    const method = endpoint.startsWith('/pricing/') ? 'PUT' : 'POST'
 
-      const dto = await this.requestJson<BackendPricingConfigResponseDto>(endpoint, {
-        method,
-        body: JSON.stringify(payload),
-      })
+    const dto = await this.requestJson<BackendPricingConfigResponseDto>(endpoint, {
+      method,
+      body: JSON.stringify(payload),
+    })
 
-      const mapped = mapBackendPricingToDomain(dto)
-      this.updateSnapshot((db) => {
-        const archived = db.pricingHistory
-          .filter((item) => item.id !== mapped.id)
-          .map((item) =>
-            item.status === 'active'
-              ? { ...item, status: 'archived' as const, effectiveUntil: mapped.effectiveFrom }
-              : item,
-          )
-        db.pricingConfig = mapped
-        db.pricingHistory = [mapped, ...archived]
-      })
-      return mapped
-    } catch {
-      const nowIso = new Date().toISOString()
-      let fallback!: PlatformPricingConfig
-      this.updateSnapshot((db) => {
-        const archived = db.pricingHistory.map((item) =>
+    const mapped = mapBackendPricingToDomain(dto)
+    this.updateSnapshot((db) => {
+      const archived = db.pricingHistory
+        .filter((item) => item.id !== mapped.id)
+        .map((item) =>
           item.status === 'active'
-            ? { ...item, status: 'archived' as const, effectiveUntil: nowIso }
+            ? { ...item, status: 'archived' as const, effectiveUntil: mapped.effectiveFrom }
             : item,
         )
-        fallback = {
-          id: `pricing-${Date.now()}`,
-          sessionDurationMinutes: payload.session_duration_minutes,
-          pricePerSession: payload.price_per_session,
-          counselorSharePercentage: payload.counselor_share_percentage,
-          platformFeePercentage: payload.platform_fee_percentage,
-          extensionPricePerSession: payload.extension_price_per_session,
-          status: 'active',
-          notes: payload.notes?.trim() || null,
-          effectiveFrom: nowIso,
-          effectiveUntil: null,
-          createdAt: nowIso,
-        }
-        db.pricingConfig = fallback
-        db.pricingHistory = [fallback, ...archived]
-      })
-      return fallback
-    }
+      db.pricingConfig = mapped
+      db.pricingHistory = [mapped, ...archived]
+    })
+    return mapped
   }
 
   async fetchConsultationSessions(): Promise<ConsultationSessionMonitoring[]> {
-    try {
-      const list = await this.requestJson<BackendAdminSessionDto[]>('/admin/sessions')
-      const mapped = list.map(mapBackendAdminSessionToDomain)
-      this.updateSnapshot((db) => {
-        db.consultationSessions = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().consultationSessions
-    }
+    const list = await this.requestJson<BackendAdminSessionDto[]>('/admin/sessions')
+    const mapped = list.map(mapBackendAdminSessionToDomain)
+    this.updateSnapshot((db) => {
+      db.consultationSessions = mapped
+    })
+    return mapped
   }
 
   async fetchAdminUsers(): Promise<GeneralAppUser[]> {
-    try {
-      const list = await this.requestJson<BackendAdminUserDto[]>('/admin/users')
-      let mapped: GeneralAppUser[] = []
-      this.updateSnapshot((db) => {
-        const existingMap = new Map(db.generalUsers.map((u) => [u.id, u]))
-        mapped = list.map((dto) => mapBackendAdminUserToDomain(dto, existingMap.get(dto.id)))
-        db.generalUsers = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().generalUsers
-    }
+    const list = await this.requestJson<BackendAdminUserDto[]>('/admin/users')
+    let mapped: GeneralAppUser[] = []
+    this.updateSnapshot((db) => {
+      const existingMap = new Map(db.generalUsers.map((u) => [u.id, u]))
+      mapped = list.map((dto) => mapBackendAdminUserToDomain(dto, existingMap.get(dto.id)))
+      db.generalUsers = mapped
+    })
+    return mapped
   }
 
   async fetchCoinTransactions(): Promise<CoinTopupTransaction[]> {
-    try {
-      const list = await this.requestJson<BackendCoinTransactionDto[]>('/admin/coins/transactions')
-      const mapped = list.map(mapBackendCoinTransactionToDomain)
-      this.updateSnapshot((db) => {
-        db.coinTransactions = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().coinTransactions
-    }
+    const list = await this.requestJson<BackendCoinTransactionDto[]>('/admin/coins/transactions')
+    const mapped = list.map(mapBackendCoinTransactionToDomain)
+    this.updateSnapshot((db) => {
+      db.coinTransactions = mapped
+    })
+    return mapped
   }
 
   async topUpUserCoins(payload: AdminCoinTopupRequestDto): Promise<AdminCoinTopupResultDto> {
@@ -693,16 +603,12 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchCoinEconomyConfig(): Promise<CoinEconomyConfig> {
-    try {
-      const dto = await this.requestJson<BackendCoinEconomyConfigDto>('/coins/economy')
-      const mapped = mapBackendCoinEconomyToDomain(dto)
-      this.updateSnapshot((db) => {
-        db.coinEconomyConfig = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().coinEconomyConfig
-    }
+    const dto = await this.requestJson<BackendCoinEconomyConfigDto>('/coins/economy')
+    const mapped = mapBackendCoinEconomyToDomain(dto)
+    this.updateSnapshot((db) => {
+      db.coinEconomyConfig = mapped
+    })
+    return mapped
   }
 
   async updateCoinEconomyConfig(
@@ -729,16 +635,12 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchCoinPackages(): Promise<CoinPackage[]> {
-    try {
-      const list = await this.requestJson<BackendCoinPackageDto[]>('/admin/coins/packages')
-      const mapped = list.map(mapBackendCoinPackageToDomain)
-      this.updateSnapshot((db) => {
-        db.coinPackages = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().coinPackages
-    }
+    const list = await this.requestJson<BackendCoinPackageDto[]>('/admin/coins/packages')
+    const mapped = list.map(mapBackendCoinPackageToDomain)
+    this.updateSnapshot((db) => {
+      db.coinPackages = mapped
+    })
+    return mapped
   }
 
   async upsertCoinPackage(input: UpsertCoinPackageRequestDto): Promise<CoinPackage> {
@@ -791,16 +693,12 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchCrisisConfig(): Promise<CrisisConfig> {
-    try {
-      const dto = await this.requestJson<BackendCrisisConfigDto>('/content/crisis-config')
-      const mapped = mapBackendCrisisConfigToDomain(dto)
-      this.updateSnapshot((db) => {
-        db.crisisConfig = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().crisisConfig
-    }
+    const dto = await this.requestJson<BackendCrisisConfigDto>('/content/crisis-config')
+    const mapped = mapBackendCrisisConfigToDomain(dto)
+    this.updateSnapshot((db) => {
+      db.crisisConfig = mapped
+    })
+    return mapped
   }
 
   async updateCrisisConfig(updates: UpdateCrisisConfigRequestDto): Promise<CrisisConfig> {
@@ -830,25 +728,17 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchPublicFaqs(): Promise<PublicFaqsResultDto> {
-    try {
-      const list = await this.requestJson<BackendFaqEntryDto[]>('/content/faqs')
-      return { items: list.map(mapBackendFaqToDomain), fromServer: true }
-    } catch {
-      return { items: [], fromServer: false }
-    }
+    const list = await this.requestJson<BackendFaqEntryDto[]>('/content/faqs')
+    return { items: list.map(mapBackendFaqToDomain), fromServer: true }
   }
 
   async fetchAdminFaqs(): Promise<FaqEntry[]> {
-    try {
-      const list = await this.requestJson<BackendFaqEntryDto[]>('/admin/content/faqs')
-      const mapped = list.map(mapBackendFaqToDomain)
-      this.updateSnapshot((db) => {
-        db.faqs = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().faqs
-    }
+    const list = await this.requestJson<BackendFaqEntryDto[]>('/admin/content/faqs')
+    const mapped = list.map(mapBackendFaqToDomain)
+    this.updateSnapshot((db) => {
+      db.faqs = mapped
+    })
+    return mapped
   }
 
   async createFaqEntry(input: CreateFaqRequestDto): Promise<FaqEntry> {
@@ -914,18 +804,14 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchCertificateTemplates(): Promise<CertificateTemplate[]> {
-    try {
-      const list = await this.requestJson<BackendCertificateTemplateDto[]>(
-        '/admin/certificates/templates',
-      )
-      const mapped = list.map(mapBackendCertificateTemplateToDomain)
-      this.updateSnapshot((db) => {
-        db.certificateTemplates = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().certificateTemplates
-    }
+    const list = await this.requestJson<BackendCertificateTemplateDto[]>(
+      '/admin/certificates/templates',
+    )
+    const mapped = list.map(mapBackendCertificateTemplateToDomain)
+    this.updateSnapshot((db) => {
+      db.certificateTemplates = mapped
+    })
+    return mapped
   }
 
   async upsertCertificateTemplate(
@@ -978,33 +864,25 @@ export class RemotePortalDataSource implements IPortalDataSource {
   }
 
   async fetchIssuedCertificates(): Promise<IssuedPsychologistCertificate[]> {
-    try {
-      const list = await this.requestJson<BackendPsychologistCertificateDto[]>(
-        '/admin/certificates',
-      )
-      const mapped = list.map(mapBackendCertificateToDomain)
-      this.updateSnapshot((db) => {
-        db.issuedCertificates = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().issuedCertificates
-    }
+    const list = await this.requestJson<BackendPsychologistCertificateDto[]>(
+      '/admin/certificates',
+    )
+    const mapped = list.map(mapBackendCertificateToDomain)
+    this.updateSnapshot((db) => {
+      db.issuedCertificates = mapped
+    })
+    return mapped
   }
 
   async fetchEligibleCounselorsForCertificates(): Promise<CounselorCertificateEligibility[]> {
-    try {
-      const list = await this.requestJson<BackendCounselorCertificateEligibilityDto[]>(
-        '/admin/certificates/eligible-counselors',
-      )
-      const mapped = list.map(mapBackendCounselorEligibilityToDomain)
-      this.updateSnapshot((db) => {
-        db.eligibleCounselorSummaries = mapped
-      })
-      return mapped
-    } catch {
-      return this.loadSnapshot().eligibleCounselorSummaries
-    }
+    const list = await this.requestJson<BackendCounselorCertificateEligibilityDto[]>(
+      '/admin/certificates/eligible-counselors',
+    )
+    const mapped = list.map(mapBackendCounselorEligibilityToDomain)
+    this.updateSnapshot((db) => {
+      db.eligibleCounselorSummaries = mapped
+    })
+    return mapped
   }
 
   async issueCertificateManual(

@@ -1,9 +1,24 @@
+import type { DashboardAnalyticsBaseline } from '@/types/domain/dashboard'
 import type {
   CoinEconomyConfig,
   CrisisConfig,
   PlatformPricingConfig,
   PortalDatabase,
 } from '@/types/portal'
+
+export const PORTAL_DB_CHANGE_EVENT = 'eva:portal-db-updated'
+
+export const EMPTY_DASHBOARD_BASELINE: DashboardAnalyticsBaseline = {
+  baselineUsers: 0,
+  baselineDass: {
+    Normal: 0,
+    Mild: 0,
+    Moderate: 0,
+    Severe: 0,
+    Extreme: 0,
+  },
+  historySeries: [],
+}
 
 export const DEFAULT_CRISIS_CONFIG: CrisisConfig = {
   hotlineNumber: '119 EXT 8',
@@ -41,9 +56,7 @@ export const EMPTY_PORTAL_DATABASE: PortalDatabase = {
   pricingConfig: DEFAULT_PLATFORM_PRICING_CONFIG,
   pricingHistory: [DEFAULT_PLATFORM_PRICING_CONFIG],
   generalUsers: [],
-  copingQuests: [],
   crisisConfig: DEFAULT_CRISIS_CONFIG,
-  waitlistEntries: [],
   faqs: [],
   coinEconomyConfig: DEFAULT_COIN_ECONOMY_CONFIG,
   coinPackages: [],

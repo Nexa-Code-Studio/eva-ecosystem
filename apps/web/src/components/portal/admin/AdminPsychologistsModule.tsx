@@ -8,10 +8,6 @@ import {
   type PsychologistKpiCounts,
 } from './psychologists/PsychologistKpiCards'
 import { PsychologistTable } from './psychologists/PsychologistTable'
-import {
-  MobilePsychologistSimulatorModal,
-  MobilePsychologistSimulatorTrigger,
-} from '@/components/devtools/PortalDevTools'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { cn } from '@/lib/cn'
 import {
@@ -50,7 +46,6 @@ export function AdminPsychologistsModule({
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [selectedPsyId, setSelectedPsyId] = useState<string | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
-  const [isSimModalOpen, setIsSimModalOpen] = useState(false)
   const [isLoadingList, setIsLoadingList] = useState(() => psychologists.length === 0)
   const [loadError, setLoadError] = useState<string | null>(null)
   const tableTopRef = useRef<HTMLDivElement | null>(null)
@@ -242,7 +237,6 @@ export function AdminPsychologistsModule({
             Tinjau kredensial STR/SIP psikolog individu yang mendaftar melalui Eva Counselor Mobile.
           </p>
         </div>
-        <MobilePsychologistSimulatorTrigger onOpen={() => setIsSimModalOpen(true)} />
       </div>
 
       <PsychologistKpiCards
@@ -371,17 +365,6 @@ export function AdminPsychologistsModule({
         }}
         onApprove={handleApprove}
         onFeedback={onFeedback}
-      />
-
-      <MobilePsychologistSimulatorModal
-        isOpen={isSimModalOpen}
-        onClose={() => setIsSimModalOpen(false)}
-        onCreated={(created) => {
-          setIsSimModalOpen(false)
-          onFeedback(
-            `Simulasi pendaftaran psikolog "${created.fullName}" berhasil masuk ke antrean verifikasi.`,
-          )
-        }}
       />
     </div>
   )
