@@ -11,6 +11,7 @@ from app.api.dependencies import shutdown_webrtc_signaling_manager
 from app.services.call import shutdown_emotion_coordinator, shutdown_stt_coordinator
 from app.api.routes.admin_coins import router as admin_coins_router
 from app.api.routes.admin_counselors import router as admin_counselors_router
+from app.api.routes.admin_dashboard import router as admin_dashboard_router
 from app.api.routes.admin_finance import router as admin_finance_router
 from app.api.routes.admin_sessions import router as admin_sessions_router
 from app.api.routes.analytics import router as analytics_router
@@ -120,6 +121,7 @@ app.include_router(patients_router, prefix="/api/v1")
 app.include_router(finances_router, prefix="/api/v1")
 app.include_router(care_router, prefix="/api/v1")
 app.include_router(admin_coins_router, prefix="/api/v1")
+app.include_router(admin_dashboard_router, prefix="/api/v1")
 app.include_router(admin_finance_router, prefix="/api/v1")
 app.include_router(coins_router, prefix="/api/v1")
 app.include_router(admin_counselors_router, prefix="/api/v1")

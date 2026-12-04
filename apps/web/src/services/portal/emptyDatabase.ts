@@ -65,4 +65,5 @@ export const EMPTY_PORTAL_DATABASE: PortalDatabase = {
   issuedCertificates: [],
   eligibleCounselorSummaries: [],
   psychologistLevels: [],
+  dashboardTrends: [],
 }

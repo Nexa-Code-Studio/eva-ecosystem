@@ -10,6 +10,7 @@ import type {
   UpdateFaqRequestDto,
   UpsertCoinPackageRequestDto,
 } from '@/types/api/contracts'
+import type { DailyPoint } from '@/types/domain/dashboard'
 import type {
   CoinEconomyConfig,
   CoinPackage,
@@ -87,6 +88,10 @@ export async function toggleCoinPackageActive(packageId: string): Promise<CoinPa
 
 export async function fetchConsultationSessions(): Promise<ConsultationSessionMonitoring[]> {
   return getActivePortalDataSource().fetchConsultationSessions()
+}
+
+export async function fetchDashboardTrends(days = 60): Promise<DailyPoint[]> {
+  return getActivePortalDataSource().fetchDashboardTrends(days)
 }
 
 export async function fetchAdminUsers(): Promise<GeneralAppUser[]> {

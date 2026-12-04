@@ -1,6 +1,5 @@
 import { useMemo } from 'react'
 import { type PortalDatabase } from '@/lib/portalStore'
-import { EMPTY_DASHBOARD_BASELINE } from '@/services/portal/emptyDatabase'
 import type {
   ActionSummary,
   DailyPoint,
@@ -14,28 +13,7 @@ import type {
 
 export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRange) {
   return useMemo(() => {
-    const baseline = EMPTY_DASHBOARD_BASELINE
-    const basePoints = baseline.historySeries
-    const pointMap = new Map<string, DailyPoint>()
-    basePoints.forEach((p) => pointMap.set(p.date, { ...p }))
-
-    db.generalUsers.forEach((u) => {
-      const dateKey = u.joinedAt?.slice(0, 10)
-      if (dateKey && pointMap.has(dateKey)) {
-        const pt = pointMap.get(dateKey)!
-        pt.newUsers += 1
-      }
-    })
-
-    db.consultationSessions.forEach((s) => {
-      const dateKey = s.scheduledStartTime?.slice(0, 10)
-      if (dateKey && pointMap.has(dateKey)) {
-        const pt = pointMap.get(dateKey)!
-        pt.consultations += 1
-      }
-    })
-
-    const fullSeries = Array.from(pointMap.values())
+    const fullSeries: DailyPoint[] = db.dashboardTrends
     const currentSlice = fullSeries.slice(-range)
     const prevSlice = fullSeries.slice(-range * 2, -range)
 
@@ -44,7 +22,7 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
       return Math.round(((curr - prev) / prev) * 1000) / 10
     }
 
-    const totalUsers = baseline.baselineUsers + db.generalUsers.length
+    const totalUsers = db.generalUsers.length
     const currNewUsers = currentSlice.reduce((s, p) => s + p.newUsers, 0)
     const prevNewUsers = prevSlice.reduce((s, p) => s + p.newUsers, 0)
     const usersDelta = calcDelta(currNewUsers, prevNewUsers)
@@ -55,6 +33,15 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
     const rejectedPsy = db.psychologists.filter(
       (p) => p.verificationStatus === 'rejected' || p.verificationStatus === 'suspended',
     ).length
+    const currVerifiedPsy = currentSlice.reduce(
+      (s, p) => s + (p.verifiedPsychologists ?? 0),
+      0,
+    )
+    const prevVerifiedPsy = prevSlice.reduce(
+      (s, p) => s + (p.verifiedPsychologists ?? 0),
+      0,
+    )
+    const psyDelta = calcDelta(currVerifiedPsy, prevVerifiedPsy)
 
     const totalSessions = db.consultationSessions.length
     const extendedSessions = db.consultationSessions.filter(
@@ -64,16 +51,31 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
     const prevConsultations = prevSlice.reduce((s, p) => s + p.consultations, 0)
     const sessionsDelta = calcDelta(currConsultations, prevConsultations)
 
-    let cumulativeUsers = totalUsers - currNewUsers
-    const usersSpark: SparkPoint[] = currentSlice.map((p) => {
-      cumulativeUsers += p.newUsers
-      return { date: p.date, value: cumulativeUsers }
-    })
+    const buildCumulativeSpark = (
+      slice: DailyPoint[],
+      startingTotal: number,
+      getDelta: (pt: DailyPoint) => number,
+    ): SparkPoint[] => {
+      const points: SparkPoint[] = []
+      let running = startingTotal
+      for (const pt of slice) {
+        running += getDelta(pt)
+        points.push({ date: pt.date, value: running })
+      }
+      return points
+    }
 
-    const psySpark: SparkPoint[] = currentSlice.map((p, idx) => ({
-      date: p.date,
-      value: Math.max(1, verifiedPsy - Math.max(0, Math.floor((range - idx) / 10))),
-    }))
+    const usersSpark = buildCumulativeSpark(
+      currentSlice,
+      Math.max(0, totalUsers - currNewUsers),
+      (p) => p.newUsers,
+    )
+
+    const psySpark = buildCumulativeSpark(
+      currentSlice,
+      Math.max(0, verifiedPsy - currVerifiedPsy),
+      (p) => p.verifiedPsychologists ?? 0,
+    )
 
     const sessionsSpark: SparkPoint[] = currentSlice.map((p) => ({
       date: p.date,
@@ -101,7 +103,7 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
         label: 'Psikolog Terverifikasi',
         value: verifiedPsy,
         formattedValue: String(verifiedPsy),
-        deltaPct: verifiedPsy > 0 ? 12.5 : 0,
+        deltaPct: psyDelta,
         sublabel: `${pendingPsy + revisionPsy} menunggu verifikasi STR/SIP`,
         spark: psySpark,
         targetModule: 'psychologists',
@@ -128,7 +130,7 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
       },
     ]
 
-    const dassCounts = { ...baseline.baselineDass }
+    const dassCounts = { Normal: 0, Mild: 0, Moderate: 0, Severe: 0, Extreme: 0 }
     db.generalUsers.forEach((u) => {
       if (u.lastDassSeverity && dassCounts[u.lastDassSeverity] !== undefined) {
         dassCounts[u.lastDassSeverity] += 1

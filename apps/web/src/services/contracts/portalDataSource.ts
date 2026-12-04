@@ -17,6 +17,7 @@ import type {
   UpsertPsychologistLevelRequestDto,
   VerifyPsychologistRequestDto,
 } from '@/types/api/contracts'
+import type { DailyPoint } from '@/types/domain/dashboard'
 import type {
   FinanceSummary,
   FinanceTransactionDetail,
@@ -82,6 +83,7 @@ export interface IPortalDataSource {
     existingConfigId?: string,
   ): Promise<PlatformPricingConfig>
   fetchConsultationSessions(): Promise<ConsultationSessionMonitoring[]>
+  fetchDashboardTrends(days?: number): Promise<DailyPoint[]>
   fetchAdminUsers(): Promise<GeneralAppUser[]>
   fetchCoinTransactions(): Promise<CoinTopupTransaction[]>
   topUpUserCoins(payload: AdminCoinTopupRequestDto): Promise<AdminCoinTopupResultDto>
