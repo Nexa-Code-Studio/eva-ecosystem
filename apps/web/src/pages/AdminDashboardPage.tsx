@@ -24,8 +24,10 @@ import {
 } from '@/components/portal/PortalTopbar'
 import {
   fetchAdminPsychologists,
+  fetchAdminUsers,
   fetchConsultationSessions,
   fetchCrisisConfig,
+  fetchDashboardTrends,
   fetchIssuedCertificates,
   setPortalSession,
   usePortalDb,
@@ -57,7 +59,9 @@ export function AdminDashboardPage() {
     let active = true
     Promise.all([
       fetchAdminPsychologists(),
+      fetchAdminUsers(),
       fetchConsultationSessions(),
+      fetchDashboardTrends(60),
       fetchCrisisConfig(),
       fetchIssuedCertificates(),
     ])

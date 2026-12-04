@@ -41,6 +41,7 @@ export {
   fetchCoinTransactions,
   fetchConsultationSessions,
   fetchCrisisConfig,
+  fetchDashboardTrends,
   fetchPublicFaqs,
   toggleCoinPackageActive,
   toggleFaqPublished,

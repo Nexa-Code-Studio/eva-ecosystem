@@ -271,6 +271,15 @@ async def get_admin_finance_service(
     return AdminFinanceService(db, payout_gateway=gateway)
 
 
+async def get_admin_dashboard_service(
+    db: AsyncSession = Depends(get_db_session),
+):
+    """Dependency factory for AdminDashboardService."""
+    from app.services.admin_dashboard import AdminDashboardService
+
+    return AdminDashboardService(db)
+
+
 def get_call_synthesis_service():
     """Dependency factory for stateless CallSynthesisService."""
     from app.services.call import CallSynthesisService

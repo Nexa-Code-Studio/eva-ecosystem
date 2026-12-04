@@ -1,6 +1,7 @@
 import { buildPsychologistCertificates } from './counselorDocumentMappers.ts'
 import { formatTimestampWib } from './financeUtils.ts'
 import type {
+  BackendAdminDashboardTrendsResponseDto,
   BackendAdminSessionDto,
   BackendAdminUserDto,
   BackendCertificateEvaluationSummaryDto,
@@ -17,6 +18,7 @@ import type {
   BackendPsychologistLevelDto,
   BackendPsychologistProfileResponseDto,
 } from '@/types/api/contracts'
+import type { DailyPoint } from '../../types/domain/dashboard.ts'
 import type {
   CertificateEvaluationSummary,
   CertificateTemplate,
@@ -436,6 +438,19 @@ export function mapBackendLevelEvaluationToDomain(
     upgradedCount: dto.upgraded_count,
     message: dto.message,
   }
+}
+
+export function mapBackendDashboardTrendsToDomain(
+  dto: BackendAdminDashboardTrendsResponseDto,
+): DailyPoint[] {
+  return (dto.series ?? []).map((pt) => ({
+    date: pt.date,
+    label: pt.label,
+    newUsers: pt.new_users ?? 0,
+    voiceSessions: pt.voice_sessions ?? 0,
+    consultations: pt.consultations ?? 0,
+    verifiedPsychologists: pt.verified_psychologists ?? 0,
+  }))
 }
 
 export { mapBackendAdminBoothFeedbackListToDomain } from './boothFeedbackMappers.ts'

@@ -20,6 +20,7 @@ import {
   mapBackendCoinTransactionToDomain,
   mapBackendCounselorEligibilityToDomain,
   mapBackendCrisisConfigToDomain,
+  mapBackendDashboardTrendsToDomain,
   mapBackendEvaluationSummaryToDomain,
   mapBackendFaqToDomain,
   mapBackendLevelEvaluationToDomain,
@@ -48,6 +49,7 @@ import type {
   BackendCounselorCertificateEligibilityDto,
   BackendCounselorTransactionItemDto,
   BackendCrisisConfigDto,
+  BackendAdminDashboardTrendsResponseDto,
   BackendFaqEntryDto,
   BackendFinanceSummaryDto,
   BackendFinanceTransactionDetailDto,
@@ -71,6 +73,7 @@ import type {
   UpsertPsychologistLevelRequestDto,
   VerifyPsychologistRequestDto,
 } from '@/types/api/contracts'
+import type { DailyPoint } from '@/types/domain/dashboard'
 import type {
   FinanceSummary,
   FinanceTransactionDetail,
@@ -213,6 +216,8 @@ export class RemotePortalDataSource implements IPortalDataSource {
           parsed.eligibleCounselorSummaries ?? EMPTY_PORTAL_DATABASE.eligibleCounselorSummaries,
         psychologistLevels:
           parsed.psychologistLevels ?? EMPTY_PORTAL_DATABASE.psychologistLevels,
+        dashboardTrends:
+          parsed.dashboardTrends ?? EMPTY_PORTAL_DATABASE.dashboardTrends,
       }
     } catch {
       return EMPTY_PORTAL_DATABASE
@@ -514,6 +519,18 @@ export class RemotePortalDataSource implements IPortalDataSource {
     const mapped = list.map(mapBackendAdminSessionToDomain)
     this.updateSnapshot((db) => {
       db.consultationSessions = mapped
+    })
+    return mapped
+  }
+
+  async fetchDashboardTrends(days = 60): Promise<DailyPoint[]> {
+    const safeDays = Math.max(7, Math.min(90, Math.trunc(days)))
+    const dto = await this.requestJson<BackendAdminDashboardTrendsResponseDto>(
+      `/admin/dashboard/trends?days=${safeDays}`,
+    )
+    const mapped = mapBackendDashboardTrendsToDomain(dto)
+    this.updateSnapshot((db) => {
+      db.dashboardTrends = mapped
     })
     return mapped
   }

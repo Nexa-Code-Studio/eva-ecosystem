@@ -17,6 +17,7 @@ export interface DailyPoint {
   newUsers: number
   voiceSessions: number
   consultations: number
+  verifiedPsychologists?: number
 }
 
 export interface SparkPoint {

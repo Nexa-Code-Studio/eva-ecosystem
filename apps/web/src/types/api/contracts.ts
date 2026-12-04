@@ -201,6 +201,24 @@ export interface BackendAdminUserDto {
   account_status?: string | null
 }
 
+export interface BackendAdminDashboardTrendPointDto {
+  date: string
+  label: string
+  new_users: number
+  voice_sessions: number
+  consultations: number
+  verified_psychologists: number
+}
+
+export interface BackendAdminDashboardTrendsResponseDto {
+  days: number
+  timezone: string
+  start_date: string
+  end_date: string
+  total_users?: number
+  series: BackendAdminDashboardTrendPointDto[]
+}
+
 export interface BackendCoinTransactionDto {
   id: string
   invoice_code: string

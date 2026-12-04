@@ -1,3 +1,5 @@
+import type { DailyPoint } from './dashboard'
+
 export type PsychologistStatus = 'active' | 'on_leave' | 'inactive'
 export type VerificationStatus =
   | 'pending'
@@ -308,6 +310,7 @@ export interface PortalDatabase {
   issuedCertificates: IssuedPsychologistCertificate[]
   eligibleCounselorSummaries: CounselorCertificateEligibility[]
   psychologistLevels: PsychologistLevelConfig[]
+  dashboardTrends: DailyPoint[]
 }
 
 export interface BoothFeedbackPhoto {
