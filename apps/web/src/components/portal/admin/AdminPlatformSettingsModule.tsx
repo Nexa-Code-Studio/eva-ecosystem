@@ -23,6 +23,7 @@ import {
 } from '@/lib/portalStore'
 import { AdminCoinPackagesConfigTab } from './AdminCoinPackagesConfigTab'
 import { AdminPsychologistLevelsTab } from './AdminPsychologistLevelsTab'
+import { FormSplitSkeleton } from './skeletons/AdminSkeleton'
 
 type SettingsSubTab = 'pricing' | 'coins_catalog' | 'psychologist_levels'
 
@@ -472,11 +473,23 @@ export function AdminPlatformSettingsModule({
     }
   }
 
+  const [loading, setLoading] = useState(
+    () => db.coinPackages.length === 0 && db.pricingConfig.id === 'pricing-default',
+  )
+
   useEffect(() => {
-    void fetchActivePlatformPricing().catch(() => undefined)
-    void fetchCoinEconomyConfig().catch(() => undefined)
-    void fetchCoinPackages().catch(() => undefined)
-    void fetchPsychologistLevels().catch(() => undefined)
+    let active = true
+    Promise.all([
+      fetchActivePlatformPricing().catch(() => undefined),
+      fetchCoinEconomyConfig().catch(() => undefined),
+      fetchCoinPackages().catch(() => undefined),
+      fetchPsychologistLevels().catch(() => undefined),
+    ]).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => {
+      active = false
+    }
   }, [])
 
   const activePackagesCount = db.coinPackages.filter((pkg) => pkg.isActive).length
@@ -545,9 +558,15 @@ export function AdminPlatformSettingsModule({
       </div>
 
       {activeSubTab === 'coins_catalog' ? (
-        <AdminCoinPackagesConfigTab db={db} onFeedback={onFeedback} />
+        loading && db.coinPackages.length === 0 ? (
+          <FormSplitSkeleton />
+        ) : (
+          <AdminCoinPackagesConfigTab db={db} onFeedback={onFeedback} />
+        )
       ) : activeSubTab === 'psychologist_levels' ? (
         <AdminPsychologistLevelsTab db={db} onFeedback={onFeedback} />
+      ) : loading && db.pricingConfig.id === 'pricing-default' ? (
+        <FormSplitSkeleton />
       ) : (
         <PricingSettingsForm
           key={db.pricingConfig.id}

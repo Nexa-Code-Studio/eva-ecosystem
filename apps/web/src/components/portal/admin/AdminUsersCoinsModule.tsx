@@ -5,6 +5,7 @@ import { AdminCoinAdjustModal } from './AdminCoinAdjustModal'
 import { AdminCoinTopupModal } from './AdminCoinTopupModal'
 import { AdminCoinsTransactionsTab } from './AdminCoinsTransactionsTab'
 import { AdminPsychologistCoinsTab } from './AdminPsychologistCoinsTab'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
@@ -104,6 +105,9 @@ export function AdminUsersCoinsModule({
   const [topupTargetUser, setTopupTargetUser] = useState<GeneralAppUser | null>(null)
   const [isTopupModalOpen, setIsTopupModalOpen] = useState(false)
   const [adjustTargetUser, setAdjustTargetUser] = useState<GeneralAppUser | null>(null)
+  const [isLoading, setIsLoading] = useState(
+    () => db.generalUsers.length === 0 && db.coinTransactions.length === 0,
+  )
   const usersTableCardRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -114,13 +118,17 @@ export function AdminUsersCoinsModule({
       fetchCoinTransactions(),
       fetchCoinEconomyConfig(),
       fetchCoinPackages(),
-    ]).catch((err: unknown) => {
-      if (active) {
-        onFeedback(
-          err instanceof Error ? err.message : 'Gagal memuat data pengguna & koin dari server.',
-        )
-      }
-    })
+    ])
+      .catch((err: unknown) => {
+        if (active) {
+          onFeedback(
+            err instanceof Error ? err.message : 'Gagal memuat data pengguna & koin dari server.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoading(false)
+      })
     return () => {
       active = false
     }
@@ -260,7 +268,11 @@ export function AdminUsersCoinsModule({
       </div>
 
       {activeSubTab === 'psychologists' ? (
-        <AdminPsychologistCoinsTab psychologists={db.psychologists} onFeedback={onFeedback} />
+        <AdminPsychologistCoinsTab
+          psychologists={db.psychologists}
+          isLoading={isLoading && db.psychologists.length === 0}
+          onFeedback={onFeedback}
+        />
       ) : activeSubTab === 'users' ? (
         <div className="mt-5 space-y-3">
           <div
@@ -323,7 +335,11 @@ export function AdminUsersCoinsModule({
               </div>
             </div>
 
-            {paginatedUsers.length === 0 ? (
+            {isLoading && db.generalUsers.length === 0 ? (
+              <div className="p-4">
+                <TableSectionSkeleton columns={6} rows={5} />
+              </div>
+            ) : paginatedUsers.length === 0 ? (
               <div className="px-4 py-8 text-center text-xs text-ink-soft">
                 <p className="font-semibold text-ink">
                   {isUserFiltered
@@ -507,6 +523,7 @@ export function AdminUsersCoinsModule({
       ) : (
         <AdminCoinsTransactionsTab
           db={db}
+          isLoading={isLoading && db.coinTransactions.length === 0}
           onOpenGlobalTopup={() => {
             setTopupTargetUser(null)
             setIsTopupModalOpen(true)

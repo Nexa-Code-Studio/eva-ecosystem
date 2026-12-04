@@ -7,9 +7,11 @@ import { cn } from '@/lib/cn'
 import type { Psychologist, VerificationStatus } from '@/types/portal'
 import { AdminCoinAdjustModal } from './AdminCoinAdjustModal'
 import { PsychologistCoinHistoryModal } from './PsychologistCoinHistoryModal'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 
 interface AdminPsychologistCoinsTabProps {
   psychologists: Psychologist[]
+  isLoading?: boolean
   onFeedback?: (message: string) => void
 }
 
@@ -17,6 +19,7 @@ type PsyCoinStatusFilter = 'all' | VerificationStatus
 
 export function AdminPsychologistCoinsTab({
   psychologists,
+  isLoading = false,
   onFeedback,
 }: AdminPsychologistCoinsTabProps) {
   const [search, setSearch] = useState('')
@@ -124,7 +127,11 @@ export function AdminPsychologistCoinsTab({
           </div>
         </div>
 
-        {paginatedItems.length === 0 ? (
+        {isLoading && psychologists.length === 0 ? (
+          <div className="p-4">
+            <TableSectionSkeleton columns={5} rows={4} />
+          </div>
+        ) : paginatedItems.length === 0 ? (
           <div className="flex flex-col items-center justify-center p-10 text-center text-xs text-ink-muted">
             <Stethoscope className="size-8 text-ink-muted/50" />
             <p className="mt-2 font-semibold text-ink">

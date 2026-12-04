@@ -9,18 +9,25 @@ import { TrendChartCard } from './dashboard/TrendChartCard'
 import { DassDistributionCard } from './dashboard/DassDistributionCard'
 import { RecentQueueCard } from './dashboard/RecentQueueCard'
 import { PsychologistCompositionCard } from './dashboard/PsychologistCompositionCard'
+import { AdminDashboardSkeleton } from './skeletons/AdminSkeleton'
 
 interface AdminDashboardOverviewProps {
   db: PortalDatabase
+  isLoading?: boolean
   onSelectModule: (mod: AdminModule) => void
 }
 
 export function AdminDashboardOverview({
   db,
+  isLoading = false,
   onSelectModule,
 }: AdminDashboardOverviewProps) {
   const [range, setRange] = useState<DashboardRange>(30)
   const metrics = useAdminDashboardMetrics(db, range)
+
+  if (isLoading && db.psychologists.length === 0 && db.consultationSessions.length === 0) {
+    return <AdminDashboardSkeleton />
+  }
 
   return (
     <div className="space-y-6">

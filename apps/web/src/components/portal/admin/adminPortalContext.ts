@@ -21,6 +21,7 @@ export interface AdminOutletContext {
   db: PortalDatabase
   session: PortalSession | null
   counts: AdminSummaryCounts
+  isDashboardLoading: boolean
   onFeedback: (message: string) => void
   onSelectModule: (mod: AdminModule) => void
 }

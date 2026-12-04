@@ -12,6 +12,7 @@ import { useMemo, useRef, useState } from 'react'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import type {
   CoinTransactionStatus,
   PortalDatabase,
@@ -19,6 +20,7 @@ import type {
 
 interface AdminCoinsTransactionsTabProps {
   db: PortalDatabase
+  isLoading?: boolean
   onOpenGlobalTopup?: () => void
 }
 
@@ -56,6 +58,7 @@ function TransactionStatusBadge({ status }: { status: CoinTransactionStatus }) {
 
 export function AdminCoinsTransactionsTab({
   db,
+  isLoading = false,
   onOpenGlobalTopup,
 }: AdminCoinsTransactionsTabProps) {
   const [trxFilter, setTrxFilter] = useState<TrxFilter>('all')
@@ -311,7 +314,11 @@ export function AdminCoinsTransactionsTab({
             </div>
           </div>
 
-          {paginatedTransactions.length === 0 ? (
+          {isLoading && db.coinTransactions.length === 0 ? (
+            <div className="p-4">
+              <TableSectionSkeleton columns={5} rows={5} />
+            </div>
+          ) : paginatedTransactions.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-ink-soft">
               <p className="font-semibold text-ink">
                 {isFiltered

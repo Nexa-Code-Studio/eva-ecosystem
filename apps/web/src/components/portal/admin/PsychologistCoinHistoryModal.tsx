@@ -1,6 +1,7 @@
-import { Coins, Loader2, X } from 'lucide-react'
+import { Coins, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cn } from '@/lib/cn'
+import { ModalListSkeleton } from './skeletons/AdminSkeleton'
 import {
   fetchAdminPsychologistTransactions,
   type Psychologist,
@@ -102,10 +103,7 @@ export function PsychologistCoinHistoryModal({
 
         <div className="flex-1 overflow-y-auto p-5">
           {isLoading ? (
-            <div className="flex flex-col items-center justify-center py-10 text-xs text-ink-muted">
-              <Loader2 className="size-6 animate-spin text-primary" />
-              <p className="mt-2">Memuat riwayat mutasi koin...</p>
-            </div>
+            <ModalListSkeleton rows={4} />
           ) : errorMsg ? (
             <div className="rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]">
               {errorMsg}

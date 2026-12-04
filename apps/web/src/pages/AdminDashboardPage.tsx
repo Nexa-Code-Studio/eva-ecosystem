@@ -37,6 +37,9 @@ export function AdminDashboardPage() {
   const navigate = useNavigate()
   const { db, session } = usePortalDb()
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
+  const [isDashboardLoading, setIsDashboardLoading] = useState(
+    () => db.psychologists.length === 0 && db.consultationSessions.length === 0,
+  )
 
   useEffect(() => {
     document.title = 'Panel Admin EVA : Manajemen Portal'
@@ -57,15 +60,19 @@ export function AdminDashboardPage() {
       fetchConsultationSessions(),
       fetchCrisisConfig(),
       fetchIssuedCertificates(),
-    ]).catch((err) => {
-      if (active) {
-        setFeedbackBanner(
-          err instanceof Error
-            ? err.message
-            : 'Gagal menyinkronkan data awal dashboard dari server.',
-        )
-      }
-    })
+    ])
+      .catch((err) => {
+        if (active) {
+          setFeedbackBanner(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyinkronkan data awal dashboard dari server.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsDashboardLoading(false)
+      })
     return () => {
       active = false
     }
@@ -154,6 +161,7 @@ export function AdminDashboardPage() {
               db,
               session,
               counts,
+              isDashboardLoading,
               onFeedback: setFeedbackBanner,
               onSelectModule: handleSelectModule,
             } satisfies AdminOutletContext}
@@ -165,8 +173,14 @@ export function AdminDashboardPage() {
 }
 
 export function AdminDashboardRoute() {
-  const { db, onSelectModule } = useAdminOutletContext()
-  return <AdminDashboardOverview db={db} onSelectModule={onSelectModule} />
+  const { db, isDashboardLoading, onSelectModule } = useAdminOutletContext()
+  return (
+    <AdminDashboardOverview
+      db={db}
+      isLoading={isDashboardLoading}
+      onSelectModule={onSelectModule}
+    />
+  )
 }
 
 export function AdminPsychologistsRoute() {
