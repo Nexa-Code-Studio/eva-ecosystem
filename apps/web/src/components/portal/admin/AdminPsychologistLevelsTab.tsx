@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { LevelFormModal } from './LevelFormModal'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import { cn } from '@/lib/cn'
 import {
   createPsychologistLevel,
@@ -227,31 +228,25 @@ export function AdminPsychologistLevelsTab({
         </div>
       )}
 
-      <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white">
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse text-left">
-            <thead>
-              <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-ink-muted uppercase">
-                <th className="px-4 py-3">Tier &amp; Nama Level</th>
-                <th className="px-4 py-3">Syarat Kenaikan Minimal</th>
-                <th className="px-4 py-3">Tarif Dasar / Sesi</th>
-                <th className="px-4 py-3">Fee Platform</th>
-                <th className="px-4 py-3">Tarif Mandiri</th>
-                <th className="px-4 py-3">Status</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E2E8F0] text-xs">
-              {loading && sortedLevels.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-ink-muted">
-                    <span className="inline-flex items-center gap-2">
-                      <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-                      <span>Memuat daftar konfigurasi level psikolog...</span>
-                    </span>
-                  </td>
+      {loading && sortedLevels.length === 0 ? (
+        <TableSectionSkeleton columns={7} rows={4} />
+      ) : (
+        <div className="overflow-hidden rounded-[12px] border border-[#E2E8F0] bg-white">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+                  <th className="px-4 py-3">Tier &amp; Nama Level</th>
+                  <th className="px-4 py-3">Syarat Kenaikan Minimal</th>
+                  <th className="px-4 py-3">Tarif Dasar / Sesi</th>
+                  <th className="px-4 py-3">Fee Platform</th>
+                  <th className="px-4 py-3">Tarif Mandiri</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Aksi</th>
                 </tr>
-              ) : sortedLevels.length === 0 ? (
+              </thead>
+              <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                {sortedLevels.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-8 text-center text-ink-soft">
                     <p className="font-semibold text-ink">
@@ -395,6 +390,7 @@ export function AdminPsychologistLevelsTab({
           </table>
         </div>
       </div>
+      )}
 
       <LevelFormModal
         key={modalOpen ? (editingLevel?.id ?? `new-${nextSuggestedTier}`) : 'closed'}

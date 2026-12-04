@@ -182,17 +182,6 @@ export interface CoinTopupTransaction {
   adminNotes?: string
 }
 
-export interface CopingQuest {
-  id: string
-  code: string
-  title: string
-  category: 'Pernapasan' | 'Grounding' | 'Refleksi Kognitif' | 'Regulasi Tidur'
-  durationMinutes: number
-  targetEmotion: string
-  completionCount: number
-  isActive: boolean
-}
-
 export interface CrisisConfig {
   hotlineNumber: string
   hotlineLabel: string
@@ -201,15 +190,6 @@ export interface CrisisConfig {
   autoSafetyNetModal: boolean
   allowDirectIndependentReferral: boolean
   updatedAt: string
-}
-
-export interface WaitlistEntry {
-  id: string
-  contact: string
-  channel: 'Email' | 'WhatsApp'
-  topic: string
-  submittedAt: string
-  status: 'new' | 'invited' | 'archived'
 }
 
 export interface FaqEntry {
@@ -319,9 +299,7 @@ export interface PortalDatabase {
   pricingConfig: PlatformPricingConfig
   pricingHistory: PlatformPricingConfig[]
   generalUsers: GeneralAppUser[]
-  copingQuests: CopingQuest[]
   crisisConfig: CrisisConfig
-  waitlistEntries: WaitlistEntry[]
   faqs: FaqEntry[]
   coinEconomyConfig: CoinEconomyConfig
   coinPackages: CoinPackage[]
@@ -330,7 +308,6 @@ export interface PortalDatabase {
   issuedCertificates: IssuedPsychologistCertificate[]
   eligibleCounselorSummaries: CounselorCertificateEligibility[]
   psychologistLevels: PsychologistLevelConfig[]
-  psychologistCoinAdjustments?: Record<string, PsychologistCoinTransaction[]>
 }
 
 export interface BoothFeedbackPhoto {
@@ -339,7 +316,6 @@ export interface BoothFeedbackPhoto {
   fileSizeBytes: number
   sortOrder: number
   createdAt: string
-  mockDataUrl?: string
 }
 
 export type BoothVisitorRole = 'user' | 'counselor'

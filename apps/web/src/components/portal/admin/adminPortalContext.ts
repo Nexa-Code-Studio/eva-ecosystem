@@ -12,10 +12,7 @@ export interface AdminSummaryCounts {
   activeSessions: number
   extendedSessions: number
   crisisUsers: number
-  newWaitlist: number
   totalGeneralUsers: number
-  activeQuestsCount: number
-  totalWaitlistCount: number
   hotlineNumber: string
   activeCertificatesCount: number
 }
@@ -24,6 +21,7 @@ export interface AdminOutletContext {
   db: PortalDatabase
   session: PortalSession | null
   counts: AdminSummaryCounts
+  isDashboardLoading: boolean
   onFeedback: (message: string) => void
   onSelectModule: (mod: AdminModule) => void
 }

@@ -1,17 +1,14 @@
-import { AlertCircle, Loader2, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, RefreshCw, Search } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { PsychologistDetailModal } from './psychologists/PsychologistDetailModal'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import {
   PsychologistKpiCards,
   type PsyFilterTab,
   type PsychologistKpiCounts,
 } from './psychologists/PsychologistKpiCards'
 import { PsychologistTable } from './psychologists/PsychologistTable'
-import {
-  MobilePsychologistSimulatorModal,
-  MobilePsychologistSimulatorTrigger,
-} from '@/components/devtools/PortalDevTools'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { cn } from '@/lib/cn'
 import {
@@ -50,7 +47,6 @@ export function AdminPsychologistsModule({
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [selectedPsyId, setSelectedPsyId] = useState<string | null>(null)
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
-  const [isSimModalOpen, setIsSimModalOpen] = useState(false)
   const [isLoadingList, setIsLoadingList] = useState(() => psychologists.length === 0)
   const [loadError, setLoadError] = useState<string | null>(null)
   const tableTopRef = useRef<HTMLDivElement | null>(null)
@@ -242,7 +238,6 @@ export function AdminPsychologistsModule({
             Tinjau kredensial STR/SIP psikolog individu yang mendaftar melalui Eva Counselor Mobile.
           </p>
         </div>
-        <MobilePsychologistSimulatorTrigger onOpen={() => setIsSimModalOpen(true)} />
       </div>
 
       <PsychologistKpiCards
@@ -331,14 +326,7 @@ export function AdminPsychologistsModule({
       )}
 
       {isLoadingList && psychologists.length === 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white px-4 py-12 text-xs font-semibold text-ink-soft"
-        >
-          <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-          <span>Memuat daftar kredensial psikolog...</span>
-        </div>
+        <TableSectionSkeleton columns={6} rows={5} />
       ) : (
         <>
           <PsychologistTable
@@ -371,17 +359,6 @@ export function AdminPsychologistsModule({
         }}
         onApprove={handleApprove}
         onFeedback={onFeedback}
-      />
-
-      <MobilePsychologistSimulatorModal
-        isOpen={isSimModalOpen}
-        onClose={() => setIsSimModalOpen(false)}
-        onCreated={(created) => {
-          setIsSimModalOpen(false)
-          onFeedback(
-            `Simulasi pendaftaran psikolog "${created.fullName}" berhasil masuk ke antrean verifikasi.`,
-          )
-        }}
       />
     </div>
   )

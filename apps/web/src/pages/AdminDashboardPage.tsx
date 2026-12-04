@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Outlet, useNavigate } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
-import { ResetPortalDataAction } from '@/components/devtools/PortalDevTools'
 import { AdminContentConfigModule } from '@/components/portal/admin/AdminContentConfigModule'
 import { AdminCertificatesModule } from '@/components/portal/admin/certificates/AdminCertificatesModule'
 import { AdminDashboardOverview } from '@/components/portal/admin/AdminDashboardOverview'
@@ -28,7 +27,6 @@ import {
   fetchConsultationSessions,
   fetchCrisisConfig,
   fetchIssuedCertificates,
-  resetPortalDbToDefault,
   setPortalSession,
   usePortalDb,
 } from '@/lib/portalStore'
@@ -39,6 +37,9 @@ export function AdminDashboardPage() {
   const navigate = useNavigate()
   const { db, session } = usePortalDb()
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
+  const [isDashboardLoading, setIsDashboardLoading] = useState(
+    () => db.psychologists.length === 0 && db.consultationSessions.length === 0,
+  )
 
   useEffect(() => {
     document.title = 'Panel Admin EVA : Manajemen Portal'
@@ -53,10 +54,28 @@ export function AdminDashboardPage() {
       navigate('/login', { replace: true })
       return
     }
-    void fetchAdminPsychologists()
-    void fetchConsultationSessions()
-    void fetchCrisisConfig()
-    void fetchIssuedCertificates()
+    let active = true
+    Promise.all([
+      fetchAdminPsychologists(),
+      fetchConsultationSessions(),
+      fetchCrisisConfig(),
+      fetchIssuedCertificates(),
+    ])
+      .catch((err) => {
+        if (active) {
+          setFeedbackBanner(
+            err instanceof Error
+              ? err.message
+              : 'Gagal menyinkronkan data awal dashboard dari server.',
+          )
+        }
+      })
+      .finally(() => {
+        if (active) setIsDashboardLoading(false)
+      })
+    return () => {
+      active = false
+    }
   }, [navigate, sessionRole, sessionToken])
 
   const counts = useMemo<AdminSummaryCounts>(() => {
@@ -76,7 +95,6 @@ export function AdminDashboardPage() {
     const crisisUsers = db.generalUsers.filter(
       (u) => u.crisisProtocolTriggered || u.accountStatus === 'flagged_crisis',
     ).length
-    const newWaitlist = db.waitlistEntries.filter((w) => w.status === 'new').length
 
     return {
       pendingPsychologists,
@@ -85,10 +103,7 @@ export function AdminDashboardPage() {
       activeSessions,
       extendedSessions,
       crisisUsers,
-      newWaitlist,
       totalGeneralUsers: db.generalUsers.length,
-      activeQuestsCount: db.copingQuests.filter((q) => q.isActive).length,
-      totalWaitlistCount: db.waitlistEntries.length,
       hotlineNumber: db.crisisConfig.hotlineNumber,
       activeCertificatesCount: db.issuedCertificates.filter((c) => c.status === 'active').length,
     }
@@ -97,17 +112,6 @@ export function AdminDashboardPage() {
   const handleLogout = () => {
     setPortalSession(null)
     navigate('/login')
-  }
-
-  const handleResetDemo = () => {
-    if (
-      window.confirm(
-        'Kembalikan semua data demo ke kondisi awal? Perubahan tersimpan akan direset.',
-      )
-    ) {
-      resetPortalDbToDefault()
-      setFeedbackBanner('Semua data demo berhasil dikembalikan ke kondisi awal.')
-    }
   }
 
   const handleSelectModule = (mod: AdminModule) => {
@@ -137,7 +141,6 @@ export function AdminDashboardPage() {
         title="Admin EVA"
         subtitle={session?.email ?? 'admin@eva.id'}
         onLogout={handleLogout}
-        extraActions={<ResetPortalDataAction onReset={handleResetDemo} />}
       />
 
       <div className="flex w-full flex-col gap-6 px-4 py-6 sm:px-6 lg:flex-row lg:items-start lg:px-8">
@@ -158,6 +161,7 @@ export function AdminDashboardPage() {
               db,
               session,
               counts,
+              isDashboardLoading,
               onFeedback: setFeedbackBanner,
               onSelectModule: handleSelectModule,
             } satisfies AdminOutletContext}
@@ -169,8 +173,14 @@ export function AdminDashboardPage() {
 }
 
 export function AdminDashboardRoute() {
-  const { db, onSelectModule } = useAdminOutletContext()
-  return <AdminDashboardOverview db={db} onSelectModule={onSelectModule} />
+  const { db, isDashboardLoading, onSelectModule } = useAdminOutletContext()
+  return (
+    <AdminDashboardOverview
+      db={db}
+      isLoading={isDashboardLoading}
+      onSelectModule={onSelectModule}
+    />
+  )
 }
 
 export function AdminPsychologistsRoute() {

@@ -1,19 +1,15 @@
 import type {
-  AppUserStatus,
   CertificateTriggerType,
   CoinEconomyConfig,
   CoinPackage,
   CoinPaymentMethod,
   CoinTopupTransaction,
-  CoinTransactionStatus,
-  CopingQuest,
   CrisisConfig,
   FaqEntry,
   GeneralAppUser,
   PortalDatabase,
   Psychologist,
   PsychologistCoinTransaction,
-  WaitlistEntry,
 } from '@/types/domain/portal'
 
 export interface LoginRequestDto {
@@ -107,44 +103,7 @@ export interface BackendPricingConfigResponseDto {
   created_at: string
 }
 
-export interface SimulateMobilePsychologistInput {
-  fullName: string
-  titleDegree?: string
-  documentType?: 'both' | 'str' | 'sip'
-  strNumber?: string
-  strIssuedBy?: string
-  strValidUntil?: string
-  sippNumber?: string
-  sipIssuedBy?: string
-  sipValidUntil?: string
-  association?: string
-  education: string
-  email: string
-  specializations: string[]
-  yearsOfExperience?: number
-}
-
-export interface UpdateGeneralUserStatusRequestDto {
-  userId: string
-  accountStatus: AppUserStatus
-}
-
-export type CreateCopingQuestRequestDto = Omit<
-  CopingQuest,
-  'id' | 'completionCount' | 'isActive'
->
-
 export type UpdateCrisisConfigRequestDto = Partial<Omit<CrisisConfig, 'updatedAt'>>
-
-export interface CreateWaitlistRequestDto {
-  contact: string
-  topic?: string | null
-}
-
-export interface UpdateWaitlistStatusRequestDto {
-  id: string
-  status: WaitlistEntry['status']
-}
 
 export interface CreateFaqRequestDto {
   category: string
@@ -167,23 +126,11 @@ export interface PublicFaqsResultDto {
   fromServer: boolean
 }
 
-export interface AdjustUserCoinBalanceRequestDto {
-  userId: string
-  deltaCoins: number
-  reason: string
-}
-
 export type UpsertCoinPackageRequestDto = Omit<CoinPackage, 'id'> & { id?: string }
 
 export type UpdateCoinEconomyConfigRequestDto = Partial<
   Omit<CoinEconomyConfig, 'updatedAt'>
 >
-
-export interface ReviewCoinTransactionRequestDto {
-  txId: string
-  status: CoinTransactionStatus
-  adminNotes?: string
-}
 
 export interface AdminCoinTopupRequestDto {
   userId: string

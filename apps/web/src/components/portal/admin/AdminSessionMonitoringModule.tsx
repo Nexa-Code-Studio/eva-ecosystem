@@ -3,13 +3,13 @@ import {
   Calendar,
   Clock,
   Eye,
-  Loader2,
   RefreshCw,
   Search,
   Sparkles,
   Video,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import { SessionDurationBadge } from '@/components/portal/PortalBadges'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
@@ -293,14 +293,7 @@ export function AdminSessionMonitoringModule({
       )}
 
       {isLoading && sessions.length === 0 ? (
-        <div
-          role="status"
-          aria-live="polite"
-          className="flex items-center justify-center gap-2 rounded-[12px] border border-[#E2E8F0] bg-white px-4 py-12 text-xs font-semibold text-ink-soft"
-        >
-          <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-          <span>Memuat jadwal dan sesi konsultasi...</span>
-        </div>
+        <TableSectionSkeleton columns={6} rows={5} />
       ) : (
         <>
           {/* Mobile Cards (< md) */}

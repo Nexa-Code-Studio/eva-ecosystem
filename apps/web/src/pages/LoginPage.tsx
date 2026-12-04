@@ -6,7 +6,6 @@ import {
   type LoginSubmitState,
   type LoginViewMode,
 } from '@/components/portal/login/LoginFormView'
-import { QuickLoginDevTool } from '@/components/devtools/PortalDevTools'
 import { EMAIL_RE } from '@/constants/portal'
 import { authenticateUser } from '@/lib/portalStore'
 
@@ -24,8 +23,6 @@ export function LoginPage() {
   const [authError, setAuthError] = useState<string | null>(null)
   const [submitState, setSubmitState] = useState<LoginSubmitState>('idle')
 
-  const [demoMenuOpen, setDemoMenuOpen] = useState(false)
-
   const year = new Date().getFullYear()
 
   useEffect(() => {
@@ -38,16 +35,6 @@ export function LoginPage() {
     setPasswordError(null)
     setAuthError(null)
     setSubmitState('idle')
-  }
-
-  const fillDemoCredentials = (demoEmail: string, demoPassword: string) => {
-    setMode('login')
-    setEmail(demoEmail)
-    setPassword(demoPassword)
-    setEmailError(null)
-    setPasswordError(null)
-    setAuthError(null)
-    setDemoMenuOpen(false)
   }
 
   const handleLoginSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -156,13 +143,6 @@ export function LoginPage() {
           />
         </div>
       </main>
-
-      <QuickLoginDevTool
-        isOpen={demoMenuOpen}
-        onToggleOpen={() => setDemoMenuOpen((v) => !v)}
-        onClose={() => setDemoMenuOpen(false)}
-        onSelectCredentials={fillDemoCredentials}
-      />
 
       <footer className="mx-auto w-full max-w-5xl text-center text-xs text-ink-muted">
         © {year} EVA. Empathetic Vitality Assistant

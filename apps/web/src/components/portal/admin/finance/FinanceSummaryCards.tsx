@@ -1,4 +1,5 @@
 import { AlertTriangle, Calendar, Clock } from 'lucide-react'
+import { SkeletonBlock } from '@/components/portal/admin/skeletons/AdminSkeleton'
 import { cn } from '@/lib/cn'
 import {
   formatIdrOrUnavailable,
@@ -122,19 +123,22 @@ export function FinanceSummaryCards({
           {periodMetrics.map((m) => (
             <div key={m.id} data-metric-id={m.id} className="p-4">
               <p className="text-[11px] font-semibold text-ink-soft">{m.label}</p>
-              <p
-                className={cn(
-                  'mt-1.5 text-base font-bold tabular-nums',
-                  loading && !summary && 'animate-pulse text-ink-muted',
-                  m.isUnavailable
-                    ? 'text-xs font-medium italic text-ink-muted'
-                    : m.tone === 'positive'
-                      ? 'text-emerald-700'
-                      : 'text-ink',
-                )}
-              >
-                {m.valueText}
-              </p>
+              {loading && !summary ? (
+                <SkeletonBlock className="mt-2 h-6 w-24" />
+              ) : (
+                <p
+                  className={cn(
+                    'mt-1.5 text-base font-bold tabular-nums',
+                    m.isUnavailable
+                      ? 'text-xs font-medium italic text-ink-muted'
+                      : m.tone === 'positive'
+                        ? 'text-emerald-700'
+                        : 'text-ink',
+                  )}
+                >
+                  {m.valueText}
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -161,24 +165,33 @@ export function FinanceSummaryCards({
           {snapshotMetrics.map((m) => (
             <div key={m.id} data-metric-id={m.id} className="p-4 sm:px-5">
               <p className="text-[11px] font-semibold text-ink-soft">{m.label}</p>
-              <div className="mt-1.5 flex items-center gap-2">
-                {m.tone === 'warning' && (
-                  <AlertTriangle className="size-4 shrink-0 text-rose-600" aria-hidden="true" />
-                )}
-                <p
-                  className={cn(
-                    'text-base font-bold tabular-nums',
-                    m.isUnavailable
-                      ? 'text-xs font-medium italic text-ink-muted'
-                      : m.tone === 'warning'
-                        ? 'text-rose-700'
-                        : 'text-ink',
-                  )}
-                >
-                  {m.valueText}
-                </p>
-              </div>
-              {m.hint && <p className="mt-1 text-[11px] text-ink-muted">{m.hint}</p>}
+              {loading && !summary ? (
+                <div className="mt-2 space-y-1.5">
+                  <SkeletonBlock className="h-6 w-28" />
+                  <SkeletonBlock className="h-3 w-36" />
+                </div>
+              ) : (
+                <>
+                  <div className="mt-1.5 flex items-center gap-2">
+                    {m.tone === 'warning' && (
+                      <AlertTriangle className="size-4 shrink-0 text-rose-600" aria-hidden="true" />
+                    )}
+                    <p
+                      className={cn(
+                        'text-base font-bold tabular-nums',
+                        m.isUnavailable
+                          ? 'text-xs font-medium italic text-ink-muted'
+                          : m.tone === 'warning'
+                            ? 'text-rose-700'
+                            : 'text-ink',
+                      )}
+                    >
+                      {m.valueText}
+                    </p>
+                  </div>
+                  {m.hint && <p className="mt-1 text-[11px] text-ink-muted">{m.hint}</p>}
+                </>
+              )}
             </div>
           ))}
         </div>

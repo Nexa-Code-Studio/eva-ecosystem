@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Image as ImageIcon, Loader2, Search, Smartphone, Star, Stethoscope, Trash2, Users, X } from 'lucide-react'
+import { Image as ImageIcon, Search, Smartphone, Star, Stethoscope, Trash2, Users, X } from 'lucide-react'
 import { cn } from '@/lib/cn'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { AdminActionConfirmModal } from '@/components/portal/admin/AdminActionConfirmModal'
+import { ModalListSkeleton } from './skeletons/AdminSkeleton'
 import {
   deleteAdminBoothFeedback,
   fetchAdminBoothFeedbackPhotoUrl,
@@ -305,10 +306,7 @@ export function BoothFeedbackAdminTab({ onFeedback }: BoothFeedbackAdminTabProps
 
         <div className="mt-4 space-y-3">
           {loading ? (
-            <div className="flex items-center justify-center gap-2 py-10 text-xs text-ink-muted">
-              <Loader2 className="size-4 animate-spin text-primary" />
-              <span>Memuat feedback pengunjung booth...</span>
-            </div>
+            <ModalListSkeleton rows={4} />
           ) : items.length === 0 ? (
             <div className="rounded-[10px] border border-dashed border-[#CBD5E1] py-10 text-center text-xs">
               <p className="font-semibold text-ink">

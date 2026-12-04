@@ -1,5 +1,6 @@
-import { Eye, FileSearch, Loader2 } from 'lucide-react'
+import { Eye, FileSearch } from 'lucide-react'
 import { TablePagination } from '@/components/portal/TablePagination'
+import { TableSectionSkeleton } from '@/components/portal/admin/skeletons/AdminSkeleton'
 import {
   formatIdrOrUnavailable,
   formatTimestampWib,
@@ -54,16 +55,11 @@ export function FinanceTransactionsTable({
     )
   }
 
-  if (loading && items.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center gap-2.5 rounded-[14px] border border-[#E2E8F0] bg-white px-5 py-12 text-xs font-medium text-ink-soft">
-        <Loader2 className="size-5 animate-spin text-primary" aria-hidden="true" />
-        <span>Memuat transaksi keuangan...</span>
-      </div>
-    )
+  if (loading) {
+    return <TableSectionSkeleton columns={6} rows={5} />
   }
 
-  if (!loading && items.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 rounded-[14px] border border-[#E2E8F0] bg-white px-5 py-12 text-center">
         <FileSearch className="size-6 text-ink-muted" aria-hidden="true" />
@@ -79,13 +75,6 @@ export function FinanceTransactionsTable({
 
   return (
     <div className="overflow-hidden rounded-[14px] border border-[#E2E8F0] bg-white shadow-2xs">
-      {loading && (
-        <div className="flex items-center gap-2 border-b border-[#E2E8F0] bg-[#EEF0FF]/60 px-4 py-2 text-xs font-medium text-primary">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-          <span>Memperbarui data transaksi...</span>
-        </div>
-      )}
-
       {/* Desktop Table */}
       <div className="hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-left text-xs">

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { IssueCertificateModal } from './IssueCertificateModal'
 import { OfficialCertificatePreviewModal } from './OfficialCertificatePreviewModal'
+import { ModalListSkeleton, TableSectionSkeleton } from '../skeletons/AdminSkeleton'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
@@ -495,29 +496,25 @@ export function AdminCertificatesModule({ db, onFeedback }: AdminCertificatesMod
               </div>
             </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-ink-muted uppercase">
-                    <th className="px-4 py-3">Nomor Sertifikat</th>
-                    <th className="px-4 py-3">Penerima &amp; STR</th>
-                    <th className="px-4 py-3">Judul &amp; Kriteria</th>
-                    <th className="px-4 py-3">Sumber / Tanggal</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E2E8F0] text-xs">
-                  {loading && db.issuedCertificates.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-ink-muted">
-                        <span className="inline-flex items-center gap-2">
-                          <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-                          <span>Memuat daftar sertifikat psikolog...</span>
-                        </span>
-                      </td>
+            {loading && db.issuedCertificates.length === 0 ? (
+              <div className="p-4">
+                <TableSectionSkeleton columns={6} rows={4} />
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full border-collapse text-left">
+                  <thead>
+                    <tr className="border-b border-[#E2E8F0] bg-[#F8FAFC] text-[11px] font-bold tracking-wider text-ink-muted uppercase">
+                      <th className="px-4 py-3">Nomor Sertifikat</th>
+                      <th className="px-4 py-3">Penerima &amp; STR</th>
+                      <th className="px-4 py-3">Judul &amp; Kriteria</th>
+                      <th className="px-4 py-3">Sumber / Tanggal</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3 text-right">Aksi</th>
                     </tr>
-                  ) : paginatedCerts.length === 0 ? (
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8F0] text-xs">
+                    {paginatedCerts.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-ink-soft">
                         <p className="font-semibold text-ink">
@@ -639,9 +636,10 @@ export function AdminCertificatesModule({ db, onFeedback }: AdminCertificatesMod
                       </tr>
                     ))
                   )}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
           <TablePagination
@@ -900,9 +898,8 @@ export function AdminCertificatesModule({ db, onFeedback }: AdminCertificatesMod
                 Daftar Template Sertifikat &amp; Trigger ({db.certificateTemplates.length})
               </h2>
               {loading && db.certificateTemplates.length === 0 ? (
-                <div className="mt-4 flex items-center gap-2 py-6 text-xs text-ink-muted">
-                  <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-                  <span>Memuat template sertifikat...</span>
+                <div className="mt-4">
+                  <ModalListSkeleton rows={4} />
                 </div>
               ) : db.certificateTemplates.length === 0 ? (
                 <div className="mt-4 rounded-[10px] border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-xs text-ink-soft">

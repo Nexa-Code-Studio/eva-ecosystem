@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react'
+import { FormSplitSkeleton } from './skeletons/AdminSkeleton'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { BoothFeedbackAdminTab } from '@/components/portal/admin/BoothFeedbackAdminTab'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
@@ -258,11 +259,6 @@ export function AdminContentConfigModule({ db, onFeedback }: AdminContentConfigM
             Kelola parameter protokol darurat krisis SafetyNet dan publikasi FAQ halaman utama.
           </p>
         </div>
-        {loadingData && activeSubTab === 'faq-crisis' && (
-          <span className="inline-flex items-center gap-1.5 rounded-[8px] border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-medium text-ink-muted">
-            <Loader2 className="size-3.5 animate-spin text-primary" /> Memuat sinkronisasi server...
-          </span>
-        )}
       </div>
 
       {/* Sub-navigation Tabs */}
@@ -313,7 +309,10 @@ export function AdminContentConfigModule({ db, onFeedback }: AdminContentConfigM
             </div>
           )}
 
-          <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
+          {loadingData && db.faqs.length === 0 ? (
+            <FormSplitSkeleton />
+          ) : (
+            <div className="mt-5 grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left: Crisis SafetyNet Protocol Configuration */}
         <div className="lg:col-span-5">
           <div className="rounded-[12px] border border-[#E2E8F0] bg-white p-5">
@@ -622,6 +621,7 @@ export function AdminContentConfigModule({ db, onFeedback }: AdminContentConfigM
           />
         </div>
       </div>
+          )}
         </>
       )}
     </div>

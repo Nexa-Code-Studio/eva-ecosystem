@@ -1,5 +1,6 @@
-import { AlertTriangle, Clock, Loader2, ShieldCheck, X } from 'lucide-react'
+import { AlertTriangle, Clock, ShieldCheck, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { ModalListSkeleton } from '@/components/portal/admin/skeletons/AdminSkeleton'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { fetchAdminFinanceTransactionDetail } from '@/lib/portalStore'
 import {
@@ -106,9 +107,8 @@ export function FinanceTransactionDetailModal({
         </div>
 
         {loading ? (
-          <div className="flex items-center justify-center gap-2 py-12 text-xs font-medium text-ink-soft">
-            <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
-            <span>Mengambil jejak rekonsiliasi transaksi...</span>
+          <div className="mt-4">
+            <ModalListSkeleton rows={5} />
           </div>
         ) : errorMessage ? (
           <div className="mt-4 rounded-[12px] border border-rose-200 bg-rose-50 p-4 text-xs text-rose-800">
