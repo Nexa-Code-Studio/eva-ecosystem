@@ -192,6 +192,13 @@ export interface BackendAdminUserDto {
   coin_balance: number
   is_active: boolean
   created_at: string
+  last_active_at?: string | null
+  voice_sessions_count?: number
+  quest_streak_days?: number
+  total_voice_minutes_used?: number
+  last_dass_severity?: string | null
+  crisis_protocol_triggered?: boolean
+  account_status?: string | null
 }
 
 export interface BackendCoinTransactionDto {

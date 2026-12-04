@@ -1,4 +1,5 @@
-import { buildPsychologistCertificates } from './counselorDocumentMappers'
+import { buildPsychologistCertificates } from './counselorDocumentMappers.ts'
+import { formatTimestampWib } from './financeUtils.ts'
 import type {
   BackendAdminSessionDto,
   BackendAdminUserDto,
@@ -152,10 +153,34 @@ export function calculatePricingBreakdown(
   }
 }
 
+function normalizeDassSeverity(
+  raw: string | null | undefined,
+  fallback: GeneralAppUser['lastDassSeverity'] = 'Normal',
+): GeneralAppUser['lastDassSeverity'] {
+  const normalized = (raw ?? '').trim().toLowerCase()
+  if (normalized === 'extreme' || normalized === 'extremely severe') return 'Extreme'
+  if (normalized === 'severe') return 'Severe'
+  if (normalized === 'moderate') return 'Moderate'
+  if (normalized === 'mild') return 'Mild'
+  if (normalized === 'normal') return 'Normal'
+  return fallback
+}
+
 export function mapBackendAdminUserToDomain(
   dto: BackendAdminUserDto,
   existing?: GeneralAppUser,
 ): GeneralAppUser {
+  const rawLastActive = dto.last_active_at ?? dto.created_at
+  const resolvedAccountStatus: GeneralAppUser['accountStatus'] = !dto.is_active
+    ? 'suspended'
+    : dto.account_status === 'flagged_crisis'
+      ? 'flagged_crisis'
+      : dto.account_status === 'suspended'
+        ? 'suspended'
+        : dto.account_status === 'active'
+          ? 'active'
+          : (existing?.accountStatus ?? 'active')
+
   return {
     id: dto.id,
     userCode: dto.user_code,
@@ -164,14 +189,22 @@ export function mapBackendAdminUserToDomain(
     city: existing?.city ?? '-',
     occupation: existing?.occupation ?? 'Pengguna EVA Mobile',
     joinedAt: dto.created_at.slice(0, 10),
-    lastActiveAt: existing?.lastActiveAt ?? dto.created_at.slice(0, 16).replace('T', ' '),
-    voiceSessionsCount: existing?.voiceSessionsCount ?? 0,
-    questStreakDays: existing?.questStreakDays ?? 0,
+    lastActiveAt: formatTimestampWib(
+      rawLastActive,
+      existing?.lastActiveAt ?? dto.created_at.slice(0, 16).replace('T', ' '),
+    ),
+    voiceSessionsCount: dto.voice_sessions_count ?? existing?.voiceSessionsCount ?? 0,
+    questStreakDays: dto.quest_streak_days ?? existing?.questStreakDays ?? 0,
     coinBalance: dto.coin_balance,
-    totalVoiceMinutesUsed: existing?.totalVoiceMinutesUsed ?? 0,
-    lastDassSeverity: existing?.lastDassSeverity ?? 'Normal',
-    crisisProtocolTriggered: existing?.crisisProtocolTriggered ?? false,
-    accountStatus: dto.is_active ? (existing?.accountStatus ?? 'active') : 'suspended',
+    totalVoiceMinutesUsed:
+      dto.total_voice_minutes_used ?? existing?.totalVoiceMinutesUsed ?? 0,
+    lastDassSeverity: normalizeDassSeverity(
+      dto.last_dass_severity,
+      existing?.lastDassSeverity ?? 'Normal',
+    ),
+    crisisProtocolTriggered:
+      dto.crisis_protocol_triggered ?? existing?.crisisProtocolTriggered ?? false,
+    accountStatus: resolvedAccountStatus,
   }
 }
 
@@ -405,4 +438,4 @@ export function mapBackendLevelEvaluationToDomain(
   }
 }
 
-export { mapBackendAdminBoothFeedbackListToDomain } from './boothFeedbackMappers'
+export { mapBackendAdminBoothFeedbackListToDomain } from './boothFeedbackMappers.ts'

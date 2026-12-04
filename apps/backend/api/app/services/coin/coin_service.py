@@ -22,6 +22,10 @@ from app.schemas.coin import (
     UserCoinBalanceResponse,
 )
 from app.services.coin.adjustment import resolve_coin_adjustment_delta
+from app.services.coin.user_activity_metrics import (
+    UserActivityMetrics,
+    load_user_activity_metrics,
+)
 
 
 def format_user_code(user_id: uuid.UUID | str) -> str:
@@ -61,7 +65,8 @@ class CoinService:
             )
         res = await self.db.execute(query)
         users = res.scalars().all()
-        return [self._to_user_summary(u) for u in users]
+        metrics_map = await load_user_activity_metrics(self.db, users)
+        return [self._to_user_summary(u, metrics_map.get(u.id)) for u in users]
 
     async def list_transactions(
         self,
@@ -141,9 +146,10 @@ class CoinService:
         await self.db.commit()
         await self.db.refresh(user)
         await self.db.refresh(tx)
+        metrics_map = await load_user_activity_metrics(self.db, [user])
 
         return AdminCoinTopupResultResponse(
-            user=self._to_user_summary(user),
+            user=self._to_user_summary(user, metrics_map.get(user.id)),
             transaction=self._to_transaction_response(tx, user),
         )
 
@@ -198,9 +204,10 @@ class CoinService:
         await self.db.commit()
         await self.db.refresh(user)
         await self.db.refresh(tx)
+        metrics_map = await load_user_activity_metrics(self.db, [user])
 
         return AdminCoinTopupResultResponse(
-            user=self._to_user_summary(user),
+            user=self._to_user_summary(user, metrics_map.get(user.id)),
             transaction=self._to_transaction_response(tx, user),
         )
 
@@ -374,8 +381,12 @@ class CoinService:
         )
 
     @staticmethod
-    def _to_user_summary(user: User) -> AdminUserSummaryResponse:
+    def _to_user_summary(
+        user: User,
+        metrics: UserActivityMetrics | None = None,
+    ) -> AdminUserSummaryResponse:
         display_name = user.display_name or user.username or user.email.split("@")[0]
+        default_status = "active" if user.is_active else "suspended"
         return AdminUserSummaryResponse(
             id=str(user.id),
             user_code=format_user_code(user.id),
@@ -384,6 +395,13 @@ class CoinService:
             coin_balance=user.coin_balance,
             is_active=user.is_active,
             created_at=user.created_at,
+            last_active_at=metrics.last_active_at if metrics else user.created_at,
+            voice_sessions_count=metrics.voice_sessions_count if metrics else 0,
+            quest_streak_days=metrics.quest_streak_days if metrics else 0,
+            total_voice_minutes_used=metrics.total_voice_minutes_used if metrics else 0,
+            last_dass_severity=metrics.last_dass_severity if metrics else "Normal",
+            crisis_protocol_triggered=metrics.crisis_protocol_triggered if metrics else False,
+            account_status=metrics.account_status if metrics else default_status,
         )
 
     @staticmethod

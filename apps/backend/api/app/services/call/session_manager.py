@@ -93,8 +93,10 @@ class CallSession:
         self.is_muted: bool = False
         self.stt_sequence: int = 0
         self.db_conversation_id: Any | None = None
+        self.db_voice_session_id: uuid.UUID | None = None
         self.user_id: Any | None = None
         self.user_name: str | None = None
+        self.crisis_event_recorded: bool = False
         self.is_history_loaded: bool = False
         self.conversation_history: list[LLMMessage] = [
             LLMMessage(role="system", content=EVA_SYSTEM_PROMPT)
@@ -336,6 +338,11 @@ class CallSessionManager:
         except Exception as e:
             logger.error(f"❌ [WEBSOCKET ERROR] Session {session_id}: {e}")
         finally:
+            if not CallPersistenceService.is_private_session(session):
+                try:
+                    await self.update_session_end(session_id)
+                except Exception as close_err:
+                    logger.warning(f"⚠️ [SESSION CLOSE CLEANUP ERROR] Session {session_id}: {close_err}")
             await self.stt_coordinator.cleanup_session(session_id)
             self.unregister_session(session_id)
             audio_buffer_service.clear_session(session_id)
@@ -354,8 +361,12 @@ class CallSessionManager:
 
     async def update_session_end(self, session_id: str, duration_seconds: int | None = None) -> None:
         session = self.get_session(session_id)
-        if session and session.db_conversation_id:
-            await CallPersistenceService.update_session_end(session.db_conversation_id, duration_seconds)
+        if session and (session.db_conversation_id or session.db_voice_session_id):
+            await CallPersistenceService.update_session_end(
+                session.db_conversation_id,
+                duration_seconds,
+                db_voice_session_id=session.db_voice_session_id,
+            )
 
     async def _sync_today_diary(self, session: CallSession) -> None:
         await CallPersistenceService.sync_today_diary(session)
@@ -1438,6 +1449,15 @@ class CallSessionManager:
             if turn.is_crisis:
                 session.is_crisis_session = True
                 logger.warning(f"🚨 [CALL CRISIS ALERT] Session {session.session_id}: Safety Gate escalated to crisis protocol!")
+                try:
+                    await CallPersistenceService.record_safety_event(
+                        session,
+                        risk_level=getattr(turn.safety_decision, "risk_level", "high") or "high",
+                        risk_type=getattr(turn.safety_decision, "risk_type", None),
+                        reasoning=getattr(turn.safety_decision, "reasoning", None),
+                    )
+                except Exception as db_err:
+                    logger.warning(f"Failed to persist crisis safety event: {db_err}")
                 try:
                     await session.websocket.send_json({
                         "type": "ai.crisis_escalation",

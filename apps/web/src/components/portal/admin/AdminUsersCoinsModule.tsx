@@ -58,11 +58,12 @@ function UserAccountStatusBadge({ status }: { status: AppUserStatus }) {
 }
 
 function DassSeverityBadge({ severity }: { severity: string }) {
+  const isCritical = severity === 'Extreme' || severity === 'Extremely Severe'
   return (
     <span
       className={cn(
         'inline-flex rounded-[6px] border px-2 py-0.5 text-[11px] font-semibold',
-        severity === 'Extreme'
+        isCritical
           ? 'border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]'
           : severity === 'Severe'
             ? 'border-[#FDE68A] bg-[#FEF3C7] text-[#92400E]'

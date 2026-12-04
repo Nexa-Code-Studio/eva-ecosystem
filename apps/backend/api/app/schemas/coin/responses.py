@@ -17,6 +17,13 @@ class AdminUserSummaryResponse(BaseModel):
     coin_balance: int
     is_active: bool
     created_at: datetime
+    last_active_at: datetime | None = None
+    voice_sessions_count: int = 0
+    quest_streak_days: int = 0
+    total_voice_minutes_used: int = 0
+    last_dass_severity: str = "Normal"
+    crisis_protocol_triggered: bool = False
+    account_status: str = "active"
 
 
 class CoinTopupTransactionResponse(BaseModel):
