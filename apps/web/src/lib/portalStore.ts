@@ -81,4 +81,14 @@ export {
   fetchAdminBoothFeedbacks,
   submitBoothFeedback,
 } from '@/services/portal/boothFeedbackService'
+export {
+  buildLoginRedirectTarget,
+  clearSessionExpiredNotice,
+  getJwtExpirationMs,
+  hasSessionExpiredNotice,
+  hasValidAdminSession,
+  isJwtTokenExpired,
+  markSessionExpiredNotice,
+  sanitizeAdminNextPath,
+} from '@/services/portal/sessionAuth'
 export { usePortalDb } from '@/hooks/usePortalDb'

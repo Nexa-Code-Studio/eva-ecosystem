@@ -12,6 +12,7 @@ import { cn } from '@/lib/cn'
 import {
   fetchAdminFinanceSummary,
   fetchAdminFinanceTransactions,
+  markSessionExpiredNotice,
   setPortalSession,
 } from '@/lib/portalStore'
 import {
@@ -140,9 +141,9 @@ export function AdminFinanceModule() {
   )
 
   const handleUnauthorized = useCallback(() => {
+    markSessionExpiredNotice()
     setPortalSession(null)
-    navigate('/login', { replace: true })
-  }, [navigate])
+  }, [])
 
   const handleCloseDetail = useCallback(() => {
     setSelectedTxId(null)

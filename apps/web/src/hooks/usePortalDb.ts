@@ -27,10 +27,11 @@ export function usePortalDb() {
         setDb(loadPortalDb())
       }
 
+      const nextSession = getPortalSession()
       const nextSessionRaw = readRawStorageKey(SESSION_KEY)
-      if (nextSessionRaw !== lastSessionRawRef.current) {
+      if (nextSessionRaw !== lastSessionRawRef.current || nextSession === null) {
         lastSessionRawRef.current = nextSessionRaw
-        setSession(getPortalSession())
+        setSession(nextSession)
       }
     }
     window.addEventListener(CHANGE_EVENT, sync)

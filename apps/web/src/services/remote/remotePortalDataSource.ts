@@ -30,6 +30,12 @@ import {
   normalizeVerificationStatus,
 } from '@/services/contracts/portalMappers'
 import { EMPTY_PORTAL_DATABASE, PORTAL_DB_CHANGE_EVENT } from '@/services/portal/emptyDatabase'
+import {
+  clearSessionExpiredNotice,
+  hasValidAdminSession,
+  isJwtTokenExpired,
+  markSessionExpiredNotice,
+} from '@/services/portal/sessionAuth'
 import type {
   AdminCoinTopupRequestDto,
   AdminCoinTopupResultDto,
@@ -133,6 +139,15 @@ export class RemotePortalDataSource implements IPortalDataSource {
     }
 
     const session = this.getSession()
+    if (session && isJwtTokenExpired(session.accessToken)) {
+      markSessionExpiredNotice()
+      this.setSession(null)
+      throw new PortalApiError(
+        'Sesi admin berakhir atau token telah kedaluwarsa. Silakan login ulang.',
+        401,
+        'UNAUTHORIZED',
+      )
+    }
 
     try {
       const response = await fetch(`${this.apiBaseUrl}${path}`, {
@@ -153,6 +168,10 @@ export class RemotePortalDataSource implements IPortalDataSource {
           // Ignore non-JSON error body
         }
         const { code, message } = parseBackendErrorDetail(response.status, parsedBody)
+        if (response.status === 401) {
+          markSessionExpiredNotice()
+          this.setSession(null)
+        }
         throw new PortalApiError(message, response.status, code)
       }
 
@@ -241,8 +260,16 @@ export class RemotePortalDataSource implements IPortalDataSource {
     if (typeof window === 'undefined') return null
     try {
       const raw = window.localStorage.getItem(this.sessionKey)
-      return raw ? (JSON.parse(raw) as PortalSession) : null
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as PortalSession
+      if (!hasValidAdminSession(parsed)) {
+        markSessionExpiredNotice()
+        window.localStorage.removeItem(this.sessionKey)
+        return null
+      }
+      return parsed
     } catch {
+      window.localStorage.removeItem(this.sessionKey)
       return null
     }
   }
@@ -252,6 +279,7 @@ export class RemotePortalDataSource implements IPortalDataSource {
     if (!session) {
       window.localStorage.removeItem(this.sessionKey)
     } else {
+      clearSessionExpiredNotice()
       window.localStorage.setItem(this.sessionKey, JSON.stringify(session))
     }
     window.dispatchEvent(new CustomEvent(PORTAL_DB_CHANGE_EVENT))

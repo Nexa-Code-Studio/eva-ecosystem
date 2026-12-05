@@ -1,16 +1,26 @@
 import { ArrowLeft } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useNavigate, useSearchParams } from 'react-router'
 import {
   LoginFormView,
   type LoginSubmitState,
   type LoginViewMode,
 } from '@/components/portal/login/LoginFormView'
 import { EMAIL_RE } from '@/constants/portal'
-import { authenticateUser } from '@/lib/portalStore'
+import {
+  authenticateUser,
+  clearSessionExpiredNotice,
+  getPortalSession,
+  hasSessionExpiredNotice,
+  hasValidAdminSession,
+  sanitizeAdminNextPath,
+} from '@/lib/portalStore'
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const nextPath = sanitizeAdminNextPath(searchParams.get('next'))
+  const isExpiredReason = searchParams.get('reason') === 'session_expired'
 
   const [mode, setMode] = useState<LoginViewMode>('login')
   const [email, setEmail] = useState('')
@@ -21,13 +31,23 @@ export function LoginPage() {
   const [emailError, setEmailError] = useState<string | null>(null)
   const [passwordError, setPasswordError] = useState<string | null>(null)
   const [authError, setAuthError] = useState<string | null>(null)
+  const [sessionNotice] = useState<string | null>(() => {
+    if (isExpiredReason || hasSessionExpiredNotice()) {
+      return 'Sesi admin Anda telah berakhir atau token kedaluwarsa. Silakan login kembali untuk melanjutkan.'
+    }
+    return null
+  })
   const [submitState, setSubmitState] = useState<LoginSubmitState>('idle')
 
   const year = new Date().getFullYear()
 
   useEffect(() => {
     window.scrollTo(0, 0)
-  }, [])
+    clearSessionExpiredNotice()
+    if (hasValidAdminSession(getPortalSession())) {
+      navigate(nextPath, { replace: true })
+    }
+  }, [navigate, nextPath])
 
   const switchMode = (nextMode: LoginViewMode) => {
     setMode(nextMode)
@@ -72,7 +92,7 @@ export function LoginPage() {
         return
       }
 
-      navigate('/admin')
+      navigate(nextPath, { replace: true })
     })()
   }
 
@@ -124,6 +144,7 @@ export function LoginPage() {
             emailError={emailError}
             passwordError={passwordError}
             authError={authError}
+            sessionNotice={sessionNotice}
             submitState={submitState}
             onEmailChange={(val) => {
               setEmail(val)
