@@ -47,6 +47,7 @@ export function AdminDashboardPage() {
   const location = useLocation()
   const { db, session } = usePortalDb()
   const manualLogoutRef = useRef(false)
+  const syncedTokenRef = useRef<string | null>(null)
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
   const [isDashboardLoading, setIsDashboardLoading] = useState(
     () => db.psychologists.length === 0 && db.consultationSessions.length === 0,
@@ -62,6 +63,7 @@ export function AdminDashboardPage() {
 
   useEffect(() => {
     if (!isSessionValid) {
+      syncedTokenRef.current = null
       if (session) {
         markSessionExpiredNotice()
         setPortalSession(null)
@@ -75,6 +77,13 @@ export function AdminDashboardPage() {
             isExpired ? 'session_expired' : undefined,
           )
       navigate(target, { replace: true })
+    }
+  }, [isSessionValid, location.pathname, location.search, navigate, session])
+
+  useEffect(() => {
+    if (!isSessionValid || !sessionToken) return
+    if (syncedTokenRef.current === sessionToken) {
+      setIsDashboardLoading(false)
       return
     }
 
@@ -87,6 +96,9 @@ export function AdminDashboardPage() {
       fetchCrisisConfig(),
       fetchIssuedCertificates(),
     ])
+      .then(() => {
+        syncedTokenRef.current = sessionToken
+      })
       .catch((err) => {
         if (active) {
           setFeedbackBanner(
@@ -102,7 +114,7 @@ export function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [isSessionValid, location.pathname, location.search, navigate, session, sessionToken])
+  }, [isSessionValid, sessionToken])
 
   useEffect(() => {
     if (!isSessionValid || !sessionToken) return
