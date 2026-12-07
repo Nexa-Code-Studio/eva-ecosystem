@@ -185,9 +185,6 @@ export function AdminSidebar({
         aria-label="Menu Ekosistem EVA"
         className="hidden w-64 shrink-0 rounded-[14px] border border-[#E2E8F0] bg-white p-3.5 lg:sticky lg:top-22 lg:block"
       >
-        <p className="px-2.5 text-[11px] font-bold tracking-wider text-ink-muted uppercase">
-          Menu Ekosistem EVA
-        </p>
         <nav aria-label="Navigasi Admin">
           <GroupedNavSections
             groups={navGroups}

@@ -7,7 +7,7 @@ import math
 import re
 import uuid
 
-from sqlalchemy import select
+from sqlalchemy import func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.tz import get_wib_today
@@ -201,13 +201,15 @@ async def load_user_activity_metrics(
         else:
             unkeyed_debit_coins[uid] += debited
 
-    # 3. UserActivityCompletion (coping quests)
+    # 3. UserActivityCompletion (coping quests grouped per user & date)
     quest_res = await db.execute(
         select(
             UserActivityCompletion.user_id,
             UserActivityCompletion.completed_date,
-            UserActivityCompletion.created_at,
-        ).where(UserActivityCompletion.user_id.in_(user_ids))
+            func.max(UserActivityCompletion.created_at),
+        )
+        .where(UserActivityCompletion.user_id.in_(user_ids))
+        .group_by(UserActivityCompletion.user_id, UserActivityCompletion.completed_date)
     )
     for row in _safe_rows(quest_res):
         try:
@@ -268,43 +270,40 @@ async def load_user_activity_metrics(
             has_active_safety[uid] = True
         last_active_map[uid] = _max_timestamp(last_active_map[uid], detected_at)
 
-    # 6. Additional activity timestamps (Conversation, DiaryEntry, UserDevice)
-    conv_res = await db.execute(
+    # 6. Combined max activity timestamp across Conversation, DiaryEntry, UserDevice
+    activity_union = union_all(
         select(
-            Conversation.user_id,
-            Conversation.last_message_at,
-            Conversation.started_at,
-        ).where(Conversation.user_id.in_(user_ids))
-    )
-    for row in _safe_rows(conv_res):
-        try:
-            uid, last_msg_at, started_at = row
-        except (TypeError, ValueError):
-            continue
-        if uid in user_map:
-            last_active_map[uid] = _max_timestamp(last_active_map[uid], last_msg_at or started_at)
+            Conversation.user_id.label("user_id"),
+            func.coalesce(Conversation.last_message_at, Conversation.started_at).label(
+                "activity_at"
+            ),
+        ).where(Conversation.user_id.in_(user_ids)),
+        select(
+            DiaryEntry.user_id.label("user_id"),
+            DiaryEntry.created_at.label("activity_at"),
+        ).where(DiaryEntry.user_id.in_(user_ids)),
+        select(
+            UserDevice.user_id.label("user_id"),
+            UserDevice.last_seen_at.label("activity_at"),
+        ).where(
+            UserDevice.user_id.in_(user_ids),
+            UserDevice.last_seen_at.is_not(None),
+        ),
+    ).subquery("user_extra_activity")
 
-    diary_res = await db.execute(
-        select(DiaryEntry.user_id, DiaryEntry.created_at).where(DiaryEntry.user_id.in_(user_ids))
+    extra_activity_res = await db.execute(
+        select(
+            activity_union.c.user_id,
+            func.max(activity_union.c.activity_at),
+        ).group_by(activity_union.c.user_id)
     )
-    for row in _safe_rows(diary_res):
+    for row in _safe_rows(extra_activity_res):
         try:
-            uid, created_at = row
+            uid, max_activity_at = row
         except (TypeError, ValueError):
             continue
         if uid in user_map:
-            last_active_map[uid] = _max_timestamp(last_active_map[uid], created_at)
-
-    device_res = await db.execute(
-        select(UserDevice.user_id, UserDevice.last_seen_at).where(UserDevice.user_id.in_(user_ids))
-    )
-    for row in _safe_rows(device_res):
-        try:
-            uid, last_seen_at = row
-        except (TypeError, ValueError):
-            continue
-        if uid in user_map:
-            last_active_map[uid] = _max_timestamp(last_active_map[uid], last_seen_at)
+            last_active_map[uid] = _max_timestamp(last_active_map[uid], max_activity_at)
 
     # Assemble metrics per user
     metrics: dict[uuid.UUID, UserActivityMetrics] = {}

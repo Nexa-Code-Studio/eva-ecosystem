@@ -30,6 +30,17 @@ import {
   normalizeVerificationStatus,
 } from '@/services/contracts/portalMappers'
 import { EMPTY_PORTAL_DATABASE, PORTAL_DB_CHANGE_EVENT } from '@/services/portal/emptyDatabase'
+import {
+  clearSessionExpiredNotice,
+  hasValidAdminSession,
+  isJwtTokenExpired,
+  markSessionExpiredNotice,
+} from '@/services/portal/sessionAuth'
+import {
+  classifyFetchAbortError,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  InFlightRequestDeduplicator,
+} from '@/services/remote/remoteRequestUtils'
 import type {
   AdminCoinTopupRequestDto,
   AdminCoinTopupResultDto,
@@ -107,12 +118,13 @@ import type {
 
 const PROD_STORAGE_KEY = 'eva_portal_db_prod_v2'
 const PROD_SESSION_KEY = 'eva_portal_session_prod_v2'
-const REQUEST_TIMEOUT_MS = 6000
+const REQUEST_TIMEOUT_MS = DEFAULT_REQUEST_TIMEOUT_MS
 
 export class RemotePortalDataSource implements IPortalDataSource {
   readonly storageKey = PROD_STORAGE_KEY
   readonly sessionKey = PROD_SESSION_KEY
   readonly apiBaseUrl = APP_CONFIG.apiBaseUrl.replace(/\/+$/, '')
+  private readonly inFlightGetRequests = new InFlightRequestDeduplicator()
 
   private async fetchWithAuth(
     path: string,
@@ -120,7 +132,11 @@ export class RemotePortalDataSource implements IPortalDataSource {
     defaultHeaders: Record<string, string> = { 'Content-Type': 'application/json' },
   ): Promise<Response> {
     const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS)
+    let didTimeout = false
+    const timeout = window.setTimeout(() => {
+      didTimeout = true
+      controller.abort()
+    }, REQUEST_TIMEOUT_MS)
     const externalSignal = init?.signal
     const handleExternalAbort = () => controller.abort(externalSignal?.reason)
 
@@ -133,6 +149,15 @@ export class RemotePortalDataSource implements IPortalDataSource {
     }
 
     const session = this.getSession()
+    if (session && isJwtTokenExpired(session.accessToken)) {
+      markSessionExpiredNotice()
+      this.setSession(null)
+      throw new PortalApiError(
+        'Sesi admin berakhir atau token telah kedaluwarsa. Silakan login ulang.',
+        401,
+        'UNAUTHORIZED',
+      )
+    }
 
     try {
       const response = await fetch(`${this.apiBaseUrl}${path}`, {
@@ -153,10 +178,20 @@ export class RemotePortalDataSource implements IPortalDataSource {
           // Ignore non-JSON error body
         }
         const { code, message } = parseBackendErrorDetail(response.status, parsedBody)
+        if (response.status === 401) {
+          markSessionExpiredNotice()
+          this.setSession(null)
+        }
         throw new PortalApiError(message, response.status, code)
       }
 
       return response
+    } catch (err) {
+      throw classifyFetchAbortError(err, {
+        timedOut: didTimeout,
+        externalAborted: Boolean(externalSignal?.aborted),
+        timeoutMs: REQUEST_TIMEOUT_MS,
+      })
     } finally {
       window.clearTimeout(timeout)
       externalSignal?.removeEventListener('abort', handleExternalAbort)
@@ -167,8 +202,18 @@ export class RemotePortalDataSource implements IPortalDataSource {
     path: string,
     init?: RequestInit,
   ): Promise<T> {
-    const response = await this.fetchWithAuth(path, init)
-    return (await response.json()) as T
+    const method = (init?.method ?? 'GET').toUpperCase()
+    const canDedupe = method === 'GET' && !init?.signal
+
+    const execute = async (): Promise<T> => {
+      const response = await this.fetchWithAuth(path, init)
+      return (await response.json()) as T
+    }
+
+    if (canDedupe) {
+      return this.inFlightGetRequests.run<T>(path, execute)
+    }
+    return execute()
   }
 
   private async requestBlob(path: string, fallbackFilename: string): Promise<{ blob: Blob; filename: string }> {
@@ -241,8 +286,16 @@ export class RemotePortalDataSource implements IPortalDataSource {
     if (typeof window === 'undefined') return null
     try {
       const raw = window.localStorage.getItem(this.sessionKey)
-      return raw ? (JSON.parse(raw) as PortalSession) : null
+      if (!raw) return null
+      const parsed = JSON.parse(raw) as PortalSession
+      if (!hasValidAdminSession(parsed)) {
+        markSessionExpiredNotice()
+        window.localStorage.removeItem(this.sessionKey)
+        return null
+      }
+      return parsed
     } catch {
+      window.localStorage.removeItem(this.sessionKey)
       return null
     }
   }
@@ -252,6 +305,7 @@ export class RemotePortalDataSource implements IPortalDataSource {
     if (!session) {
       window.localStorage.removeItem(this.sessionKey)
     } else {
+      clearSessionExpiredNotice()
       window.localStorage.setItem(this.sessionKey, JSON.stringify(session))
     }
     window.dispatchEvent(new CustomEvent(PORTAL_DB_CHANGE_EVENT))

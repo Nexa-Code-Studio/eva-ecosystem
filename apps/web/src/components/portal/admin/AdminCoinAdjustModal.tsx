@@ -2,6 +2,7 @@ import { ArrowRight, CheckCircle2, Coins, Loader2, SlidersHorizontal, X } from '
 import { useState, type FormEvent } from 'react'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { cn } from '@/lib/cn'
+import { maskDisplayName, maskEmail } from '@/utils/privacyMask'
 import {
   adjustPsychologistCoins,
   adjustUserCoins,
@@ -64,11 +65,11 @@ export function AdminCoinAdjustModal({
     target.kind === 'user' ? (target.user.coinBalance ?? 0) : (target.psychologist.coinBalance ?? 0)
   const displayName =
     target.kind === 'user'
-      ? target.user.displayName
+      ? maskDisplayName(target.user.displayName)
       : `${target.psychologist.fullName}, ${target.psychologist.titleDegree}`
   const subLabel =
     target.kind === 'user'
-      ? `${target.user.userCode} · ${target.user.email}`
+      ? `${target.user.userCode} · ${maskEmail(target.user.email)}`
       : target.psychologist.email
 
   const modeOptions = isPsychologist ? PSYCHOLOGIST_MODES : USER_MODES
@@ -115,7 +116,7 @@ export function AdminCoinAdjustModal({
             ? `+${res.transaction.coinsGranted}`
             : `${res.transaction.coinsGranted}`
         onSuccess(
-          `Saldo koin ${res.user.displayName} disesuaikan (${deltaLabel} Koin). Saldo baru: ${res.user.coinBalance} Koin.`,
+          `Saldo koin ${maskDisplayName(res.user.displayName)} disesuaikan (${deltaLabel} Koin). Saldo baru: ${res.user.coinBalance} Koin.`,
         )
       } else {
         const res = await adjustPsychologistCoins({

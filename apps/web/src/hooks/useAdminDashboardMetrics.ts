@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { type PortalDatabase } from '@/lib/portalStore'
+import { maskDisplayName } from '@/utils/privacyMask'
 import type {
   ActionSummary,
   DailyPoint,
@@ -186,7 +187,7 @@ export function useAdminDashboardMetrics(db: PortalDatabase, range: DashboardRan
         queue.push({
           id: `crisis-${u.id}`,
           kind: 'crisis',
-          title: `${u.displayName} (${u.userCode})`,
+          title: `${maskDisplayName(u.displayName)} (${u.userCode})`,
           subtitle: `Pantauan Krisis · DASS-21: ${u.lastDassSeverity} · Kota ${u.city}`,
           date: u.lastActiveAt.slice(0, 10),
           timeAgo: 'Krisis',

@@ -142,12 +142,8 @@ class TestLoadUserActivityMetricsAndCoinService(unittest.IsolatedAsyncioTestCase
                         (u2.id, SafetyEventStatus.RESOLVED.value, now - timedelta(days=2)),
                     ]
                 ),
-                # 7. Conversation rows
-                _RowsResult([]),
-                # 8. DiaryEntry rows
-                _RowsResult([]),
-                # 9. UserDevice rows
-                _RowsResult([]),
+                # 7. Combined Conversation / DiaryEntry / UserDevice max timestamp rows
+                _RowsResult([(u2.id, now - timedelta(hours=3))]),
             ]
         )
 
@@ -173,6 +169,7 @@ class TestLoadUserActivityMetricsAndCoinService(unittest.IsolatedAsyncioTestCase
         self.assertEqual(s2.last_dass_severity, "Normal")
         self.assertTrue(s2.crisis_protocol_triggered)
         self.assertEqual(s2.account_status, "suspended")
+        self.assertEqual(s2.last_active_at, now - timedelta(hours=3))
 
 
 class TestCallPersistenceLifecycleAndSafety(unittest.IsolatedAsyncioTestCase):

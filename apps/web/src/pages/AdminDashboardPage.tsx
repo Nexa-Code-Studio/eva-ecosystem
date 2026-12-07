@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { Outlet, useNavigate } from 'react-router'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Outlet, useLocation, useNavigate } from 'react-router'
 import { ShieldCheck } from 'lucide-react'
 import { AdminContentConfigModule } from '@/components/portal/admin/AdminContentConfigModule'
 import { AdminCertificatesModule } from '@/components/portal/admin/certificates/AdminCertificatesModule'
@@ -23,12 +23,19 @@ import {
   PortalTopbar,
 } from '@/components/portal/PortalTopbar'
 import {
+  buildLoginRedirectTarget,
+  clearSessionExpiredNotice,
   fetchAdminPsychologists,
   fetchAdminUsers,
   fetchConsultationSessions,
   fetchCrisisConfig,
   fetchDashboardTrends,
   fetchIssuedCertificates,
+  getJwtExpirationMs,
+  getPortalSession,
+  hasSessionExpiredNotice,
+  hasValidAdminSession,
+  markSessionExpiredNotice,
   setPortalSession,
   usePortalDb,
 } from '@/lib/portalStore'
@@ -37,7 +44,10 @@ export type { AdminOutletContext }
 
 export function AdminDashboardPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { db, session } = usePortalDb()
+  const manualLogoutRef = useRef(false)
+  const syncedTokenRef = useRef<string | null>(null)
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null)
   const [isDashboardLoading, setIsDashboardLoading] = useState(
     () => db.psychologists.length === 0 && db.consultationSessions.length === 0,
@@ -48,14 +58,35 @@ export function AdminDashboardPage() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [])
 
-  const sessionRole = session?.role
+  const isSessionValid = hasValidAdminSession(session)
   const sessionToken = session?.accessToken
 
   useEffect(() => {
-    if (!sessionRole || sessionRole !== 'admin') {
-      navigate('/login', { replace: true })
+    if (!isSessionValid) {
+      syncedTokenRef.current = null
+      if (session) {
+        markSessionExpiredNotice()
+        setPortalSession(null)
+      }
+      const isExpired = !manualLogoutRef.current && hasSessionExpiredNotice()
+      const target = manualLogoutRef.current
+        ? '/login'
+        : buildLoginRedirectTarget(
+            location.pathname,
+            location.search,
+            isExpired ? 'session_expired' : undefined,
+          )
+      navigate(target, { replace: true })
+    }
+  }, [isSessionValid, location.pathname, location.search, navigate, session])
+
+  useEffect(() => {
+    if (!isSessionValid || !sessionToken) return
+    if (syncedTokenRef.current === sessionToken) {
+      setIsDashboardLoading(false)
       return
     }
+
     let active = true
     Promise.all([
       fetchAdminPsychologists(),
@@ -65,6 +96,9 @@ export function AdminDashboardPage() {
       fetchCrisisConfig(),
       fetchIssuedCertificates(),
     ])
+      .then(() => {
+        syncedTokenRef.current = sessionToken
+      })
       .catch((err) => {
         if (active) {
           setFeedbackBanner(
@@ -80,7 +114,41 @@ export function AdminDashboardPage() {
     return () => {
       active = false
     }
-  }, [navigate, sessionRole, sessionToken])
+  }, [isSessionValid, sessionToken])
+
+  useEffect(() => {
+    if (!isSessionValid || !sessionToken) return
+
+    const expireSession = () => {
+      if (!hasValidAdminSession(getPortalSession())) {
+        markSessionExpiredNotice()
+        setPortalSession(null)
+      }
+    }
+
+    const expMs = getJwtExpirationMs(sessionToken)
+    let timeoutId: number | undefined
+    if (expMs !== null) {
+      const delayMs = Math.max(0, expMs - Date.now() - 5000)
+      if (delayMs <= 2_147_483_647) {
+        timeoutId = window.setTimeout(expireSession, delayMs)
+      }
+    }
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible' || document.hasFocus()) {
+        expireSession()
+      }
+    }
+
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+    return () => {
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId)
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+    }
+  }, [isSessionValid, sessionToken])
 
   const counts = useMemo<AdminSummaryCounts>(() => {
     const pendingPsychologists = db.psychologists.filter(
@@ -114,8 +182,14 @@ export function AdminDashboardPage() {
   }, [db])
 
   const handleLogout = () => {
+    manualLogoutRef.current = true
+    clearSessionExpiredNotice()
     setPortalSession(null)
-    navigate('/login')
+    navigate('/login', { replace: true })
+  }
+
+  if (!isSessionValid) {
+    return null
   }
 
   const handleSelectModule = (mod: AdminModule) => {

@@ -20,6 +20,7 @@ interface LoginFormViewProps {
   emailError: string | null
   passwordError: string | null
   authError: string | null
+  sessionNotice?: string | null
   submitState: LoginSubmitState
   onEmailChange: (value: string) => void
   onPasswordChange: (value: string) => void
@@ -39,6 +40,7 @@ export function LoginFormView({
   emailError,
   passwordError,
   authError,
+  sessionNotice,
   submitState,
   onEmailChange,
   onPasswordChange,
@@ -144,6 +146,15 @@ export function LoginFormView({
         <h1 className="text-[20px] font-semibold tracking-[-0.015em] text-ink">Masuk Admin EVA</h1>
         <p className="mt-1 text-sm text-ink-soft">Masukkan email dan kata sandi akun Admin Anda.</p>
       </div>
+
+      {sessionNotice && !authError && (
+        <div
+          role="status"
+          className="mt-5 rounded-[8px] border border-[#FDE68A] bg-[#FEF3C7] px-3.5 py-3 text-xs font-medium text-[#92400E]"
+        >
+          {sessionNotice}
+        </div>
+      )}
 
       {authError && (
         <div
