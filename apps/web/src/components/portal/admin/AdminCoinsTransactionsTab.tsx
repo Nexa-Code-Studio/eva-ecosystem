@@ -12,6 +12,7 @@ import { useMemo, useRef, useState } from 'react'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
+import { maskDisplayName } from '@/utils/privacyMask'
 import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import type {
   CoinTransactionStatus,
@@ -356,7 +357,9 @@ export function AdminCoinsTransactionsTab({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[#F8FAFC] p-2.5">
                       <div className="min-w-0">
-                        <p className="truncate font-semibold text-ink">{trx.userDisplayName}</p>
+                        <p className="truncate font-semibold text-ink">
+                          {maskDisplayName(trx.userDisplayName)}
+                        </p>
                         <p className="font-mono text-[11px] text-ink-muted">{trx.userCode}</p>
                       </div>
                       <div className="text-right">
@@ -413,7 +416,9 @@ export function AdminCoinsTransactionsTab({
                           <p className="text-[11px] text-ink-muted">{trx.createdAt}</p>
                         </td>
                         <td className="px-4 py-3.5">
-                          <p className="font-semibold text-ink">{trx.userDisplayName}</p>
+                          <p className="font-semibold text-ink">
+                            {maskDisplayName(trx.userDisplayName)}
+                          </p>
                           <p className="font-mono text-[11px] text-ink-muted">{trx.userCode}</p>
                         </td>
                         <td className="px-4 py-3.5">

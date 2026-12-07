@@ -9,6 +9,7 @@ import { TableSectionSkeleton } from './skeletons/AdminSkeleton'
 import { TablePagination } from '@/components/portal/TablePagination'
 import { useUrlPagination } from '@/hooks/useUrlPagination'
 import { cn } from '@/lib/cn'
+import { maskDisplayName, maskEmail } from '@/utils/privacyMask'
 import {
   fetchAdminPsychologists,
   fetchAdminUsers,
@@ -370,9 +371,11 @@ export function AdminUsersCoinsModule({
                     <div key={usr.id} className="space-y-3 p-4 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <p className="truncate font-bold text-ink">{usr.displayName}</p>
+                          <p className="truncate font-bold text-ink">
+                            {maskDisplayName(usr.displayName)}
+                          </p>
                           <p className="truncate text-[11px] text-ink-muted">
-                            {usr.email} - {usr.city}
+                            {maskEmail(usr.email)} - {usr.city}
                           </p>
                         </div>
                         <UserAccountStatusBadge status={usr.accountStatus} />
@@ -441,9 +444,11 @@ export function AdminUsersCoinsModule({
                       {paginatedUsers.map((usr) => (
                         <tr key={usr.id} className="hover:bg-[#F8FAFC]">
                           <td className="max-w-[190px] px-3 py-3.5">
-                            <p className="truncate font-semibold text-ink">{usr.displayName}</p>
+                            <p className="truncate font-semibold text-ink">
+                              {maskDisplayName(usr.displayName)}
+                            </p>
                             <p className="truncate text-[11px] text-ink-muted">
-                              {usr.email} · {usr.city}
+                              {maskEmail(usr.email)} · {usr.city}
                             </p>
                           </td>
                           <td className="px-3 py-3.5 whitespace-nowrap">

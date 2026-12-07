@@ -2,6 +2,7 @@ import { CheckCircle2, Coins, Loader2, Search, User as UserIcon, X } from 'lucid
 import { useMemo, useState, type FormEvent } from 'react'
 import { useBodyScrollLock } from '@/hooks/useBodyScrollLock'
 import { cn } from '@/lib/cn'
+import { maskDisplayName, maskEmail } from '@/utils/privacyMask'
 import {
   topUpUserCoins,
   type CoinEconomyConfig,
@@ -164,7 +165,7 @@ export function AdminCoinTopupModal({
         adminNotes: adminNotes.trim() || undefined,
       })
       onSuccess(
-        `Berhasil menambahkan +${result.transaction.coinsGranted} Koin ke ${result.user.displayName} (Saldo baru: ${result.user.coinBalance} Koin).`,
+        `Berhasil menambahkan +${result.transaction.coinsGranted} Koin ke ${maskDisplayName(result.user.displayName)} (Saldo baru: ${result.user.coinBalance} Koin).`,
       )
       onClose()
     } catch (err) {
@@ -220,9 +221,11 @@ export function AdminCoinTopupModal({
                   <UserIcon className="size-4" />
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate font-bold text-ink">{preselectedUser.displayName}</p>
+                  <p className="truncate font-bold text-ink">
+                    {maskDisplayName(preselectedUser.displayName)}
+                  </p>
                   <p className="truncate text-[11px] text-ink-muted">
-                    {preselectedUser.email} · {preselectedUser.userCode}
+                    {maskEmail(preselectedUser.email)} · {preselectedUser.userCode}
                   </p>
                 </div>
               </div>
@@ -256,7 +259,8 @@ export function AdminCoinTopupModal({
                 ) : (
                   filteredUsers.map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.displayName} ({u.email}) — Saldo: {u.coinBalance ?? 0} Koin
+                      {maskDisplayName(u.displayName)} ({maskEmail(u.email)}) — Saldo:{' '}
+                      {u.coinBalance ?? 0} Koin
                     </option>
                   ))
                 )}
