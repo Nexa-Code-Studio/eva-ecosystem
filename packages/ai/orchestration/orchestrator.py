@@ -98,6 +98,23 @@ class AIOrchestrator:
         self.safety_gate = safety_gate or SafetyGate()
         self.rag_timeout_seconds = rag_timeout_seconds
 
+        # Inisialisasi komponen RAG Qdrant
+        if rag_service and embedding_provider:
+            self.rag_service = rag_service
+            self.embedding_provider = embedding_provider
+            self.vector_store = vector_store
+        else:
+            try:
+                qdrant_url = getattr(settings, "QDRANT_URL", "http://localhost:6333")
+                self.vector_store = vector_store or QdrantVectorStore(url=qdrant_url)
+                self.embedding_provider = embedding_provider or DefaultEmbeddingProvider()
+                self.rag_service = rag_service or RAGService(vector_store=self.vector_store)
+            except Exception as e:
+                logger.warning(f"⚠️ [ORCHESTRATOR] RAG components initialization deferred/fallback: {e}")
+                self.rag_service = None
+                self.embedding_provider = None
+                self.vector_store = None
+
     @property
     def llm_provider(self) -> BaseLLMProvider:
         if self._llm_provider is None:
@@ -117,23 +134,6 @@ class AIOrchestrator:
     @tts_provider.setter
     def tts_provider(self, value: Optional[BaseTTSProvider]) -> None:
         self._tts_provider = value
-
-        # Inisialisasi komponen RAG Qdrant
-        if rag_service and embedding_provider:
-            self.rag_service = rag_service
-            self.embedding_provider = embedding_provider
-            self.vector_store = vector_store
-        else:
-            try:
-                qdrant_url = getattr(settings, "QDRANT_URL", "http://localhost:6333")
-                self.vector_store = vector_store or QdrantVectorStore(url=qdrant_url)
-                self.embedding_provider = embedding_provider or DefaultEmbeddingProvider()
-                self.rag_service = rag_service or RAGService(vector_store=self.vector_store)
-            except Exception as e:
-                logger.warning(f"⚠️ [ORCHESTRATOR] RAG components initialization deferred/fallback: {e}")
-                self.rag_service = None
-                self.embedding_provider = None
-                self.vector_store = None
 
     def _infer_emotion_from_text(self, text: str) -> EmotionDetectionResult:
         """Heuristic sentiment fallback jika audio fisik belum tersedia/gagal."""

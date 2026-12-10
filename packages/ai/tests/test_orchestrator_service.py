@@ -148,3 +148,26 @@ async def test_orchestrator_structured_persisted_context():
     assert "Lebih suka didengarkan dahulu" in turn.final_system_prompt
     assert turn.is_crisis is False
 
+
+@pytest.mark.asyncio
+async def test_orchestrator_rag_trigger_initializes_attributes(monkeypatch):
+    mock_llm = MockLLMProvider()
+    orchestrator = AIOrchestrator(llm_provider=mock_llm)
+    assert hasattr(orchestrator, "rag_service")
+    assert hasattr(orchestrator, "embedding_provider")
+
+    async def fake_fetch_rag(query_text: str):
+        return [{"title": "Panic Attack", "content": "Serangan panik bersifat sementara."}]
+
+    # Also verify real _fetch_rag_context runs without AttributeError when rag_service is None
+    orchestrator.rag_service = None
+    assert await orchestrator._fetch_rag_context("Apa itu serangan panik?") == []
+
+    monkeypatch.setattr(orchestrator, "_fetch_rag_context", fake_fetch_rag)
+    turn = await orchestrator.prepare_turn(
+        user_text="Apa itu serangan panik dan bagaimana cara menenangkan diri?",
+    )
+    assert len(turn.rag_items) == 1
+    assert "Panic Attack" in turn.final_system_prompt
+
+

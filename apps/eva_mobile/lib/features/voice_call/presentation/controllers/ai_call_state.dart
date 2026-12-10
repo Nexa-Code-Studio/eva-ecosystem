@@ -103,6 +103,7 @@ class AiCallViewState {
     bool clearError = false,
     bool clearRemainingSeconds = false,
     bool clearBillingEnd = false,
+    bool clearEmotion = false,
   }) {
     return AiCallViewState(
       callState: callState ?? this.callState,
@@ -127,9 +128,13 @@ class AiCallViewState {
       voiceMode: voiceMode ?? this.voiceMode,
       pendingMemoryCandidates: pendingMemoryCandidates ?? this.pendingMemoryCandidates,
       isFinalizing: isFinalizing ?? this.isFinalizing,
-      detectedEmotion: detectedEmotion ?? this.detectedEmotion,
-      detectedEmotionConfidence: detectedEmotionConfidence ?? this.detectedEmotionConfidence,
-      activeEmotionsBreakdown: activeEmotionsBreakdown ?? this.activeEmotionsBreakdown,
+      detectedEmotion: clearEmotion ? null : (detectedEmotion ?? this.detectedEmotion),
+      detectedEmotionConfidence: clearEmotion
+          ? null
+          : (detectedEmotionConfidence ?? this.detectedEmotionConfidence),
+      activeEmotionsBreakdown: clearEmotion
+          ? const []
+          : (activeEmotionsBreakdown ?? this.activeEmotionsBreakdown),
       remainingSecondsInCycle: clearRemainingSeconds
           ? null
           : (remainingSecondsInCycle ?? this.remainingSecondsInCycle),
