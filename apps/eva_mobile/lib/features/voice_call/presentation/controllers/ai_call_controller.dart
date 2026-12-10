@@ -66,11 +66,13 @@ class AiCallController extends StateNotifier<AiCallViewState> {
   bool _isDisposed = false;
   bool _isMockCycleRenewing = false;
   bool _billingEndedConfirmed = false;
+  int _callGeneration = 0;
   Future<void> _audioPipelineQueue = Future<void>.value();
 
   void _enqueueAudioPipelineTask(Future<void> Function() task) {
+    final taskGen = _callGeneration;
     _audioPipelineQueue = _audioPipelineQueue.then((_) async {
-      if (_isDisposed || !mounted) return;
+      if (_isDisposed || !mounted || _callGeneration != taskGen) return;
       await task();
     }).catchError((Object err, StackTrace st) {
       debugPrint('⚠️ [AUDIO PIPELINE QUEUE ERROR]: $err');
@@ -78,8 +80,11 @@ class AiCallController extends StateNotifier<AiCallViewState> {
   }
 
   bool get isCallEnded => state.callState == CallState.ended;
+  String get currentCallId => state.callId;
 
   Future<void> startCall({String? customCallId, String? voiceMode}) async {
+    _callGeneration++;
+    final callGen = _callGeneration;
     final callId = customCallId ?? 'call_${DateTime.now().millisecondsSinceEpoch}';
     debugPrint('🚀 [AI CALL CONTROLLER] Starting call: $callId');
 
@@ -91,10 +96,19 @@ class AiCallController extends StateNotifier<AiCallViewState> {
         effectiveVoiceMode = prefs.getString('settings_voice_mode') ?? 'mode_2';
       } catch (_) {}
     }
+    if (_isDisposed || !mounted || _callGeneration != callGen) return;
 
+    _durationTimer?.cancel();
+    _thinkingWatchdogTimer?.cancel();
+    _finalizeWatchdogTimer?.cancel();
     _billingGraceTimer?.cancel();
     _isMockCycleRenewing = false;
     _billingEndedConfirmed = false;
+    _audioPipelineQueue = Future<void>.value();
+
+    await _audioCaptureService.setMuted(false);
+    await _audioPlaybackService.resetForNewCall();
+    if (_isDisposed || !mounted || _callGeneration != callGen) return;
 
     state = state.copyWith(
       callId: callId,
@@ -104,7 +118,14 @@ class AiCallController extends StateNotifier<AiCallViewState> {
       assistantTurnId: 0,
       activeSttSessionId: 0,
       currentTranscript: '',
+      latestPartial: '',
       aiTranscript: '',
+      accumulatedTranscript: '',
+      soundLevel: 0.05,
+      isMuted: false,
+      isUserSpeaking: false,
+      isFinalizing: false,
+      pendingMemoryCandidates: const [],
       callDurationSeconds: 0,
       currentBilledMinute: 0,
       coinsPerMinute: CallConfig.aiCallCoinsPerMinute,
@@ -113,12 +134,13 @@ class AiCallController extends StateNotifier<AiCallViewState> {
       clearBillingEnd: true,
       clearError: true,
       clearCrisis: true,
+      clearEmotion: true,
     );
 
     if (_isMockBillingMode) {
       final spent = await (_onMockSpendCoins?.call(CallConfig.aiCallCoinsPerMinute) ??
           Future.value(true));
-      if (_isDisposed || !mounted) return;
+      if (_isDisposed || !mounted || _callGeneration != callGen) return;
       if (!spent) {
         state = state.copyWith(
           callState: CallState.ended,
@@ -136,13 +158,13 @@ class AiCallController extends StateNotifier<AiCallViewState> {
 
     _initSubscriptions();
 
-    _finalizeWatchdogTimer?.cancel();
-
     // 1. Initialize pure PCM 16kHz audio capture service
     await _audioCaptureService.initialize();
+    if (_isDisposed || !mounted || _callGeneration != callGen) return;
 
     // 2. Connect WebSocket
     await _wsClient.connect(callId);
+    if (_isDisposed || !mounted || _callGeneration != callGen) return;
     _wsClient.sendStartCall(voiceMode: effectiveVoiceMode);
 
     // 3. Start Duration & Billing Countdown Timer
@@ -328,6 +350,8 @@ class AiCallController extends StateNotifier<AiCallViewState> {
       final dassAssessment = event['dass_assessment'] as Map<String, dynamic>?;
 
       _handleSessionArtifactsReceived(
+        targetCallId: state.callId,
+        targetGeneration: _callGeneration,
         requestId: requestId,
         sessionSummary: sessionSummary,
         journalDelta: journalDelta,
@@ -575,9 +599,13 @@ class AiCallController extends StateNotifier<AiCallViewState> {
         }
         if (state.callState == CallState.thinking) {
           // Backend finished generation but no audio was enqueued/played (TTS fallback/text-only)
+          final turnGen = _callGeneration;
           _thinkingWatchdogTimer?.cancel();
           Future.delayed(const Duration(milliseconds: 1500), () async {
-            if (!_isDisposed && state.callState == CallState.thinking) {
+            if (!_isDisposed &&
+                mounted &&
+                _callGeneration == turnGen &&
+                state.callState == CallState.thinking) {
               state = state.copyWith(userTurnId: state.userTurnId + 1);
               await enterListening();
             }
@@ -961,17 +989,21 @@ class AiCallController extends StateNotifier<AiCallViewState> {
   }
 
   Future<void> _handleSessionArtifactsReceived({
+    required String targetCallId,
+    required int targetGeneration,
     required String requestId,
     required String sessionSummary,
     required Map<String, dynamic> journalDelta,
     required List<Map<String, dynamic>> candidates,
     Map<String, dynamic>? dassAssessment,
   }) async {
-    _finalizeWatchdogTimer?.cancel();
+    if (_callGeneration == targetGeneration) {
+      _finalizeWatchdogTimer?.cancel();
+    }
     try {
       if (_synthesisService != null) {
         await _synthesisService.commitArtifactsLocally(
-          sessionId: state.callId,
+          sessionId: targetCallId,
           sessionSummary: sessionSummary,
           journalDelta: journalDelta,
           dassAssessment: dassAssessment,
@@ -980,25 +1012,29 @@ class AiCallController extends StateNotifier<AiCallViewState> {
         final diarySource = _diaryDataSource;
         if (diarySource != null && (sessionSummary.isNotEmpty || journalDelta.isNotEmpty)) {
           await diarySource.saveSessionArtifacts(
-            sessionId: state.callId,
+            sessionId: targetCallId,
             sessionSummary: sessionSummary,
             journalDelta: journalDelta,
           );
         }
       }
       _onArtifactsCommitted?.call();
-      _wsClient.sendSessionArtifactsAck(requestId: requestId, status: 'committed_locally');
+      if (_callGeneration == targetGeneration && _wsClient.isConnected) {
+        _wsClient.sendSessionArtifactsAck(requestId: requestId, status: 'committed_locally');
+      }
     } catch (e) {
       debugPrint('⚠️ [SESSION ARTIFACTS COMMIT ERROR]: $e');
     } finally {
-      if (!_isDisposed && mounted) {
-        state = state.copyWith(
-          pendingMemoryCandidates: candidates,
-          isFinalizing: false,
-          callState: CallState.ended,
-        );
+      if (_callGeneration == targetGeneration) {
+        if (!_isDisposed && mounted) {
+          state = state.copyWith(
+            pendingMemoryCandidates: candidates,
+            isFinalizing: false,
+            callState: CallState.ended,
+          );
+        }
+        _wsClient.disconnect();
       }
-      _wsClient.disconnect();
     }
   }
 
@@ -1063,6 +1099,8 @@ class AiCallController extends StateNotifier<AiCallViewState> {
   Future<void> endCall() async {
     if (state.isFinalizing || state.callState == CallState.ended) return;
 
+    final targetCallId = state.callId;
+    final targetGen = _callGeneration;
     final prevState = state.callState;
 
     // 0. Stop mic and incoming AI audio immediately while keeping event stream open for finalization
@@ -1083,7 +1121,7 @@ class AiCallController extends StateNotifier<AiCallViewState> {
     if (_wsClient.isConnected &&
         (prevState == CallState.aiSpeaking || prevState == CallState.thinking)) {
       _wsClient.sendInterrupt(
-        callId: state.callId,
+        callId: targetCallId,
         assistantTurnId: state.assistantTurnId,
         reason: 'call_ended',
       );
@@ -1099,44 +1137,44 @@ class AiCallController extends StateNotifier<AiCallViewState> {
 
     await _audioCaptureService.stopCapture();
     await _audioPlaybackService.stop();
-    if (_isDisposed || !mounted) return;
+    if (_isDisposed || !mounted || _callGeneration != targetGen) return;
 
     // Flush any uncommitted turns into conversation_turns before synthesis
     if (_synthesisService != null) {
       if (state.currentTranscript.trim().isNotEmpty) {
         await _synthesisService.recordTurn(
-          sessionId: state.callId,
+          sessionId: targetCallId,
           turnId: state.userTurnId,
           role: 'user',
           transcript: state.currentTranscript.trim(),
         );
       }
-      if (_isDisposed || !mounted) return;
+      if (_isDisposed || !mounted || _callGeneration != targetGen) return;
       if (state.aiTranscript.trim().isNotEmpty) {
         await _synthesisService.recordTurn(
-          sessionId: state.callId,
+          sessionId: targetCallId,
           turnId: state.assistantTurnId > 0 ? state.assistantTurnId : state.userTurnId,
           role: 'assistant',
           transcript: state.aiTranscript.trim(),
         );
       }
-      if (_isDisposed || !mounted) return;
+      if (_isDisposed || !mounted || _callGeneration != targetGen) return;
       if (state.accumulatedTranscript.trim().isNotEmpty ||
           state.currentTranscript.trim().isNotEmpty ||
           state.aiTranscript.trim().isNotEmpty) {
         await _synthesisService.markSessionPending(
-          sessionId: state.callId,
+          sessionId: targetCallId,
           initialSummary: '',
         );
       }
     } else {
       await _commitLocalFallbackArtifacts();
     }
-    if (_isDisposed || !mounted) return;
+    if (_isDisposed || !mounted || _callGeneration != targetGen) return;
 
     if (_wsClient.isConnected) {
       _wsClient.sendSessionFinalize(
-        clientSessionId: state.callId,
+        clientSessionId: targetCallId,
         requestId: 'fin_${DateTime.now().millisecondsSinceEpoch}',
         durationSeconds: state.callDurationSeconds,
         requestMemoryCandidates: true,
@@ -1144,15 +1182,15 @@ class AiCallController extends StateNotifier<AiCallViewState> {
 
       // Allow up to 15 seconds for DeepSeek LLM artifact generation
       _finalizeWatchdogTimer = Timer(const Duration(seconds: 15), () async {
-        if (!_isDisposed && state.isFinalizing) {
+        if (!_isDisposed &&
+            mounted &&
+            _callGeneration == targetGen &&
+            state.isFinalizing) {
           debugPrint('⏱️ [FINALIZE TIMEOUT] Triggering background stateless synthesis fallback...');
-          final callIdSnapshot = state.callId;
           _wsClient.sendEndCall(state.callDurationSeconds);
           _wsClient.disconnect();
-          if (mounted) {
-            state = state.copyWith(isFinalizing: false, callState: CallState.ended);
-          }
-          final ok = await _synthesisService?.synthesizeSessionOnDemand(sessionId: callIdSnapshot) ?? false;
+          state = state.copyWith(isFinalizing: false, callState: CallState.ended);
+          final ok = await _synthesisService?.synthesizeSessionOnDemand(sessionId: targetCallId) ?? false;
           if (ok) {
             _onArtifactsCommitted?.call();
           }
@@ -1160,7 +1198,7 @@ class AiCallController extends StateNotifier<AiCallViewState> {
       });
     } else {
       state = state.copyWith(isFinalizing: false, callState: CallState.ended);
-      _synthesisService?.synthesizeSessionOnDemand(sessionId: state.callId).then((ok) {
+      _synthesisService?.synthesizeSessionOnDemand(sessionId: targetCallId).then((ok) {
         if (ok) _onArtifactsCommitted?.call();
       });
     }

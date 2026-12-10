@@ -58,11 +58,14 @@ class _VoiceCallScreenState extends ConsumerState<VoiceCallScreen>
     _aiRippleController.dispose();
     // Stop AI/mic audio immediately on screen exit while preserving background diary/DASS synthesis
     if (_callController.mounted) {
+      final disposedCallId = _callController.currentCallId;
       _callController.stopAudioForScreenExit();
       if (!_callController.isCallEnded) {
         unawaited(
           Future.microtask(() {
-            if (_callController.mounted && !_callController.isCallEnded) {
+            if (_callController.mounted &&
+                !_callController.isCallEnded &&
+                _callController.currentCallId == disposedCallId) {
               return _callController.endCall();
             }
             return Future<void>.value();

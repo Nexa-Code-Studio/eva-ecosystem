@@ -1706,17 +1706,22 @@ class CallSessionManager:
         except Exception as e:
             logger.error(f"❌ [AI PIPELINE ERROR] Session {session.session_id} (Assistant Turn {task_id}): {e}")
             if session.current_task_id == task_id:
+                if session.aggregator.is_committed:
+                    session.aggregator.reset_for_new_turn()
                 session.state = "listening"
                 if not session.is_muted:
                     self.stt_coordinator.resume_session(session.session_id)
-                await session.websocket.send_json({"type": "error", "message": str(e)})
-                await session.websocket.send_json({
-                    "type": "call.sync_state",
-                    "call_id": session.session_id,
-                    "state": "listening",
-                    "active_user_turn_id": session.aggregator.user_turn_id,
-                    "active_assistant_turn_id": session.assistant_turn_id,
-                })
+                await self._safe_send_json(session, {"type": "error", "message": str(e)})
+                await self._safe_send_json(
+                    session,
+                    {
+                        "type": "call.sync_state",
+                        "call_id": session.session_id,
+                        "state": "listening",
+                        "active_user_turn_id": session.aggregator.user_turn_id,
+                        "active_assistant_turn_id": session.assistant_turn_id,
+                    },
+                )
 
 
 call_session_manager = CallSessionManager()

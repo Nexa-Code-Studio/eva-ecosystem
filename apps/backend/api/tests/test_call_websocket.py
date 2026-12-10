@@ -217,3 +217,79 @@ def test_call_websocket_crisis_escalation_continues_with_dynamic_llm(monkeypatch
         assert "MODE DARURAT LANJUTAN" in session.latest_orchestration_turn.final_system_prompt
 
         websocket.send_json({"type": "end_call"})
+
+
+def test_call_websocket_recovers_aggregator_after_pipeline_error(monkeypatch):
+    """If an AI pipeline error occurs on turn 1, aggregator resets so turn 2 still runs."""
+    mock_user = AuthenticatedCallUser(
+        user_id=uuid.uuid4(),
+        display_name="Recovery Tester",
+        coin_balance=5,
+    )
+    mock_charge = CallChargeResult(
+        success=True,
+        coin_balance=4,
+        coins_debited=1,
+        minute_index=1,
+        invoice_code="EVA-CALL-RECOVERY-001",
+    )
+
+    class FlakyOnceOrchestrator:
+        def __init__(self):
+            self.calls = 0
+            self.delegate = call_session_manager.orchestrator
+
+        async def prepare_turn(self, **kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                raise RuntimeError("transient orchestrator failure")
+            return await self.delegate.prepare_turn(**kwargs)
+
+    flaky_orch = FlakyOnceOrchestrator()
+    monkeypatch.setattr(call_session_manager.orchestrator, "llm_provider", MockLLMProvider())
+    monkeypatch.setattr(call_session_manager, "orchestrator", flaky_orch)
+    monkeypatch.setattr(call_session_manager.stt_coordinator, "_provider_getter", lambda: MockSTTProvider())
+
+    with (
+        patch("app.services.call.session_manager.TTSFactory.get_provider", return_value=MockTTSProvider()),
+        patch("app.services.call.session_manager.CallBillingService.resolve_authenticated_user", new=AsyncMock(return_value=mock_user)),
+        patch("app.services.call.session_manager.CallBillingService.charge_call_minute", new=AsyncMock(return_value=mock_charge)),
+        patch("app.services.call.session_manager.CallBillingService.get_user_coin_balance", new=AsyncMock(return_value=4)),
+        client.websocket_connect("/api/v1/call/ws/test_recovery_ws_1?token=test_token&privacy_mode=local_private") as websocket,
+    ):
+        assert websocket.receive_json()["type"] == "call_connected"
+        websocket.send_json({"type": "start_call", "voice_mode": "mode_2"})
+        assert websocket.receive_json()["type"] == "call_started"
+
+        # Turn 1 errors inside orchestrator -> backend must recover state & reset aggregator
+        websocket.send_json({"type": "user_transcript", "text": "Tes giliran pertama error"})
+        seen_error = False
+        seen_listening_sync = False
+        for _ in range(10):
+            data = websocket.receive_json()
+            if data.get("type") == "error":
+                seen_error = True
+            elif data.get("type") == "call.sync_state" and data.get("state") == "listening":
+                seen_listening_sync = True
+                break
+
+        assert seen_error is True
+        assert seen_listening_sync is True
+        session = call_session_manager.get_session("test_recovery_ws_1")
+        assert session is not None
+        assert session.aggregator.is_committed is False
+
+        # Turn 2 must succeed cleanly instead of getting ignored
+        websocket.send_json({"type": "user_transcript", "text": "Tes giliran kedua berhasil"})
+        turn2_finished = False
+        for _ in range(15):
+            msg = websocket.receive()
+            if "text" in msg and msg["text"]:
+                data = json.loads(msg["text"])
+                if data.get("type") in ("ai.speech_finished", "ai_speech_finished"):
+                    turn2_finished = True
+                    break
+
+        assert turn2_finished is True
+        assert flaky_orch.calls == 2
+        websocket.send_json({"type": "end_call"})

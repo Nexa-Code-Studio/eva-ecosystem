@@ -111,4 +111,43 @@ void main() {
     );
     expect(fakePlayer.events.where((e) => e == 'play').length, 2);
   });
+
+  test('resetForNewCall clears cancelled turns so turn 1 of second call plays', () async {
+    final fakePlayer = _FakeAudioPlayer();
+    final service = AiAudioPlaybackService(player: fakePlayer);
+    addTearDown(service.dispose);
+
+    // Call 1 plays turn 1 and turn 2, then stops (marking turns cancelled)
+    await service.prepareNewAssistantTurn(1);
+    service.enqueueChunk(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      assistantTurnId: 1,
+      sequence: 1,
+    );
+    await service.prepareNewAssistantTurn(2);
+    service.enqueueChunk(
+      bytes: Uint8List.fromList([4, 5, 6]),
+      assistantTurnId: 2,
+      sequence: 1,
+    );
+    await service.stop();
+    await pumpEventQueue();
+    expect(service.isTurnCancelled(1), isTrue);
+    expect(service.isTurnCancelled(2), isTrue);
+
+    // Call 2 resets playback state and receives assistantTurnId = 1
+    await service.resetForNewCall();
+    expect(service.currentAssistantTurnId, 0);
+    expect(service.isTurnCancelled(1), isFalse);
+
+    await service.prepareNewAssistantTurn(1);
+    service.enqueueChunk(
+      bytes: Uint8List.fromList([7, 8, 9]),
+      assistantTurnId: 1,
+      sequence: 1,
+    );
+    await pumpEventQueue();
+
+    expect(fakePlayer.events.where((e) => e == 'play').length, 3);
+  });
 }

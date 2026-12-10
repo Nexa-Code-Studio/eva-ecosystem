@@ -82,12 +82,21 @@ class FakeAiAudioPlaybackService extends Fake implements AiAudioPlaybackService 
   Uint8List? lastEnqueuedBytes;
   int enqueueCount = 0;
   int stopCount = 0;
+  int resetCount = 0;
   final List<String> callOrder = [];
 
   @override
   Stream<int> get onPlaybackCompleted => playbackCompletedController.stream;
   @override
   Stream<double> get soundLevelStream => soundLevelController.stream;
+
+  @override
+  Future<void> resetForNewCall() async {
+    resetCount++;
+    currentTurn = 0;
+    isPlaying = false;
+    callOrder.add('reset');
+  }
 
   @override
   Future<void> prepareNewAssistantTurn(int assistantTurnId) async {
@@ -740,7 +749,49 @@ void main() {
 
       expect(controller.state.callState, CallState.aiSpeaking);
       expect(fakeCapture.isCapturing, isFalse);
-      expect(fakePlayback.callOrder, ['prepare:1', 'enqueue:1:1', 'finished:1']);
+      expect(fakePlayback.callOrder, ['reset', 'prepare:1', 'enqueue:1:1', 'finished:1']);
+    });
+
+    test('second call resets isFinalizing, mute, and playback turns cleanly', () async {
+      await controller.startCall(customCallId: 'call_first');
+      controller.toggleMute();
+      expect(controller.state.isMuted, isTrue);
+
+      // End Call 1 while finalization is still pending (isFinalizing == true)
+      await controller.endCall();
+      expect(controller.state.callState, CallState.ended);
+      expect(controller.state.isFinalizing, isTrue);
+
+      // Immediately start Call 2 on the reused controller
+      await controller.startCall(customCallId: 'call_second');
+      expect(controller.state.callId, 'call_second');
+      expect(controller.state.callState, CallState.listening);
+      expect(controller.state.isFinalizing, isFalse);
+      expect(controller.state.isMuted, isFalse);
+      expect(fakePlayback.resetCount, 2);
+
+      // Backend orchestrates Turn 1 of Call 2 -> must NOT be skipped
+      fakeWs.eventController.add({
+        'type': 'ai.thinking',
+        'assistant_turn_id': 1,
+      });
+      await pumpEventQueue();
+      expect(controller.state.callState, CallState.thinking);
+
+      fakeWs.eventController.add({
+        'type': 'ai.audio_chunk',
+        'assistant_turn_id': 1,
+        'sequence': 1,
+        'audio_base64': base64Encode([9, 8, 7, 6]),
+      });
+      fakeWs.eventController.add({
+        'type': 'ai.speech_finished',
+        'assistant_turn_id': 1,
+      });
+      await pumpEventQueue();
+
+      expect(controller.state.callState, CallState.aiSpeaking);
+      expect(fakePlayback.enqueueCount, 1);
     });
   });
 }

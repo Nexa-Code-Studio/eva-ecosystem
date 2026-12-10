@@ -82,6 +82,13 @@ class AiAudioPlaybackService {
     });
   }
 
+  /// Reset per-call turn tracking so a subsequent call starting at turn 1 is accepted.
+  Future<void> resetForNewCall() async {
+    await stop();
+    _cancelledTurnIds.clear();
+    _currentAssistantTurnId = 0;
+  }
+
   /// Start a new assistant turn playback context
   Future<void> prepareNewAssistantTurn(int assistantTurnId) async {
     if (_currentAssistantTurnId != assistantTurnId) {
