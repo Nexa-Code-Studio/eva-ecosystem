@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:eva_mobile/config/app_config.dart';
-import 'package:eva_mobile/features/auth/domain/entities/user_entity.dart';
 import 'package:eva_mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:eva_mobile/features/chat/domain/entities/conversation_entity.dart';
 import 'package:eva_mobile/features/chat/presentation/providers/chat_provider.dart';
@@ -23,6 +22,7 @@ import 'package:eva_mobile/providers/daily_progress_provider.dart';
 import 'package:eva_mobile/services/daily_progress_local_service.dart';
 import 'package:eva_mobile/theme/app_colors.dart';
 import 'package:eva_mobile/widgets/app_snack_bar.dart';
+import 'package:eva_mobile/widgets/skeleton_shimmer.dart';
 import 'package:eva_mobile/widgets/staggered_entrance.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
@@ -38,19 +38,13 @@ class HomeScreen extends ConsumerStatefulWidget {
 }
 
 class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObserver {
-  String _userName = 'Sahabat EVA';
+  String? _userName;
   String _userEmail = '';
+  bool _isUserLoading = true;
+  bool _userLoadError = false;
   int _todayConversationsCount = 0;
 
-  String get _userInitials {
-    final parts = _userName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
-    }
-    return 'SA';
-  }
+  String get _userInitials => computeUserInitials(_userName);
   bool _hasTodayDiary = false;
   String _aiInsight =
       'Setiap perasaan yang kamu alami hari ini adalah valid. Luangkan waktu sejenak untuk menarik napas dalam dan menyayangi dirimu sendiri.';
@@ -100,14 +94,23 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
   }
 
   Future<void> _loadHomeScreenData() async {
-    // 1. Load cached user info first for instant display
-    final cachedName = await AppConfig.getUserName();
-    final cachedEmail = await AppConfig.getUserEmail();
-    if (cachedName != null && cachedName.isNotEmpty && mounted) {
-      setState(() => _userName = cachedName);
+    _userLoadError = false;
+    if (_userName == null || _userName!.isEmpty) {
+      _isUserLoading = true;
     }
-    if (cachedEmail != null && cachedEmail.isNotEmpty && mounted) {
-      _userEmail = cachedEmail;
+
+    // 1. Load cached user info first for instant display
+    final cached = await readCachedUserInfo();
+    if (!mounted) return;
+    if (cached.hasName) {
+      setState(() {
+        _userName = cached.name;
+        if (cached.email != null) _userEmail = cached.email!;
+        _isUserLoading = false;
+        _userLoadError = false;
+      });
+    } else if (cached.email != null) {
+      _userEmail = cached.email!;
     }
 
     // 2. Load today's local self-care progress (auto-reset if new day)
@@ -115,6 +118,28 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
     if (mounted) {
       setState(() => _localProgress = localData);
     }
+
+    bool userFetchFailed = false;
+    final profileFuture = fetchAndCacheCurrentUser(ref.read(authRepositoryProvider))
+        .catchError((_) {
+      userFetchFailed = true;
+      return null;
+    }).then((user) {
+      if (!mounted) return user;
+      setState(() {
+        if (user != null && user.name.trim().isNotEmpty) {
+          _userName = user.name.trim();
+          if (user.email.trim().isNotEmpty) {
+            _userEmail = user.email.trim();
+          }
+          _userLoadError = false;
+        } else if (_userName == null || _userName!.isEmpty) {
+          _userLoadError = userFetchFailed || user == null;
+        }
+        _isUserLoading = false;
+      });
+      return user;
+    });
 
     try {
       final recFuture = ref
@@ -129,8 +154,8 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
       });
 
       final results = await Future.wait([
-        // 0: Profile
-        ref.read(authRepositoryProvider).getCurrentUser().catchError((_) => null),
+        // 0: Profile (also updates state immediately when resolved)
+        profileFuture,
         // 1: Today conversations
         ref.read(chatRepositoryProvider).getConversations().catchError((_) => <ConversationEntity>[]),
         // 2: Today diary & emotions
@@ -142,15 +167,6 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
       ]);
 
       if (!mounted) return;
-
-      // Handle Profile
-      final user = results[0] as UserEntity?;
-      if (user != null) {
-        _userName = user.name;
-        if (user.email.isNotEmpty) {
-          _userEmail = user.email;
-        }
-      }
 
       // Handle Today Conversations
       final conversations = results[1] as List<ConversationEntity>? ?? [];
@@ -326,8 +342,13 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
               child: Material(
                 color: Colors.transparent,
                 child: ProfileDropdownModal(
-                  userName: _userName,
+                  userName: _userName ?? '',
                   userEmail: _userEmail,
+                  isUserLoading: _isUserLoading && (_userName == null || _userName!.isEmpty),
+                  onRetryUser: () {
+                    Navigator.pop(dialogContext);
+                    _loadHomeScreenData();
+                  },
                   onProfileTap: () {
                     Navigator.pop(dialogContext);
                     Navigator.pushNamed(context, '/user_profile').then((_) {
@@ -373,6 +394,137 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
     );
   }
 
+  Widget _buildGreetingHeader(BuildContext context) {
+    if (_isUserLoading && (_userName == null || _userName!.isEmpty)) {
+      return const SkeletonShimmerHost(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonLine(width: 190, height: 26, borderRadius: 8),
+                  SizedBox(height: 8),
+                  SkeletonLine(width: 210, height: 14),
+                ],
+              ),
+            ),
+            SizedBox(width: 12),
+            SkeletonCircle(size: 48),
+          ],
+        ),
+      );
+    }
+
+    final hasName = _userName != null && _userName!.isNotEmpty;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (hasName)
+                Text(
+                  'Halo, $_userName!',
+                  style: GoogleFonts.inter(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                )
+              else
+                Text(
+                  'Profil belum termuat',
+                  style: GoogleFonts.inter(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              const SizedBox(height: 4),
+              if (hasName)
+                Text(
+                  'Bagaimana perasaanmu hari ini?',
+                  style: GoogleFonts.inter(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w400,
+                    color: AppColors.textSecondary,
+                  ),
+                )
+              else
+                InkWell(
+                  onTap: _loadHomeScreenData,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.refresh_rounded,
+                        size: 15,
+                        color: AppColors.primary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _userLoadError ? 'Muat ulang profil' : 'Ketuk untuk memuat profil',
+                        style: GoogleFonts.inter(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        GestureDetector(
+          onTap: () => _showProfileDropdown(context),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                colors: [Color(0xFF8B93FF), Color(0xFF5358CB)],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.25),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(color: Colors.white, width: 2),
+            ),
+            child: Center(
+              child: _userInitials.isNotEmpty
+                  ? Text(
+                      _userInitials,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.person_outline_rounded,
+                      size: 22,
+                      color: Colors.white,
+                    ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final liveProgress = ref.watch(dailyProgressProvider);
@@ -406,70 +558,7 @@ class HomeScreenState extends ConsumerState<HomeScreen> with WidgetsBindingObser
                   // User Greeting Header with Space Between & Profile Photo
                   StaggeredEntrance(
                     index: 0,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Halo, $_userName!',
-                                style: GoogleFonts.inter(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Bagaimana perasaanmu hari ini?',
-                                style: GoogleFonts.inter(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w400,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        GestureDetector(
-                          onTap: () => _showProfileDropdown(context),
-                          child: Container(
-                            width: 48,
-                            height: 48,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                colors: [Color(0xFF8B93FF), Color(0xFF5358CB)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: AppColors.primary.withValues(alpha: 0.25),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                              border: Border.all(color: Colors.white, width: 2),
-                            ),
-                            child: Center(
-                              child: Text(
-                                _userInitials,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+                    child: _buildGreetingHeader(context),
                   ),
                   const SizedBox(height: 18),
 

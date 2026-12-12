@@ -1,11 +1,50 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:eva_mobile/config/app_config.dart';
+import 'package:eva_mobile/features/auth/domain/entities/emergency_contact_entity.dart';
+import 'package:eva_mobile/features/auth/domain/entities/user_entity.dart';
+import 'package:eva_mobile/features/auth/domain/repositories/auth_repository.dart';
+import 'package:eva_mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:eva_mobile/features/home/presentation/screens/home_screen.dart';
 import 'package:eva_mobile/features/recommendations/domain/entities/recommendation_entity.dart';
 import 'package:eva_mobile/features/recommendations/domain/repositories/recommendation_repository.dart';
 import 'package:eva_mobile/features/recommendations/presentation/providers/recommendation_provider.dart';
+import 'package:eva_mobile/widgets/skeleton_shimmer.dart';
+
+class _TestAuthRepository implements AuthRepository {
+  final Future<UserEntity?> Function() onGetCurrentUser;
+
+  _TestAuthRepository(this.onGetCurrentUser);
+
+  @override
+  Future<UserEntity?> getCurrentUser() => onGetCurrentUser();
+
+  @override
+  Future<UserEntity> login(String email, String password) => throw UnimplementedError();
+
+  @override
+  Future<UserEntity> register(String name, String email, String password) =>
+      throw UnimplementedError();
+
+  @override
+  Future<bool> checkEmailAvailability(String email) async => true;
+
+  @override
+  Future<void> logout() async {}
+
+  @override
+  Future<List<EmergencyContactEntity>> getEmergencyContacts() async => const [];
+
+  @override
+  Future<EmergencyContactEntity> addEmergencyContact(EmergencyContactEntity contact) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> deleteEmergencyContact(String id) async {}
+}
 
 class _TestRecommendationRepository implements RecommendationRepository {
   @override
@@ -48,6 +87,12 @@ class _TestRecommendationRepository implements RecommendationRepository {
 }
 
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppConfig.clearToken();
+    AppConfig.useMockData = false;
+  });
+
   testWidgets(
       'HomeScreen renders psychological header, AI insight, 3-pillar progress, and tailored recommendation',
       (tester) async {
@@ -59,10 +104,18 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     int navigatedTab = -1;
+    final authRepo = _TestAuthRepository(
+      () async => const UserEntity(
+        id: 'u_1',
+        name: 'Oktavian Eka',
+        email: 'oktavian@eva.ai',
+      ),
+    );
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
           recommendationRepositoryProvider.overrideWithValue(
             _TestRecommendationRepository(),
           ),
@@ -89,8 +142,10 @@ void main() {
     // 1. Brand Header removed per UI design
     expect(find.text('EVA'), findsNothing);
 
-    // 2. Greeting & Insight Card
-    expect(find.textContaining('Halo, '), findsOneWidget);
+    // 2. Greeting & Insight Card (real user, never fallback Samsul / Sahabat EVA)
+    expect(find.text('Halo, Oktavian Eka!'), findsOneWidget);
+    expect(find.textContaining('Samsul'), findsNothing);
+    expect(find.textContaining('Sahabat EVA'), findsNothing);
     expect(find.text('CATATAN DARI EVA'), findsOneWidget);
 
     // 3. Quick Action Shortcuts
@@ -141,9 +196,23 @@ void main() {
   });
 
   testWidgets('Tapping profile avatar opens dropdown modal with items', (WidgetTester tester) async {
+    final authRepo = _TestAuthRepository(
+      () async => const UserEntity(
+        id: 'u_1',
+        name: 'Oktavian Eka',
+        email: 'oktavian@eva.ai',
+      ),
+    );
+
     await tester.pumpWidget(
-      const ProviderScope(
-        child: MaterialApp(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          recommendationRepositoryProvider.overrideWithValue(
+            _TestRecommendationRepository(),
+          ),
+        ],
+        child: const MaterialApp(
           home: HomeScreen(),
         ),
       ),
@@ -165,10 +234,115 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify modal dropdown items
+    expect(find.text('Oktavian Eka'), findsOneWidget);
     expect(find.text('Profil Pengguna'), findsOneWidget);
     expect(find.text('Kontak Darurat'), findsOneWidget);
     expect(find.text('Pengaturan'), findsOneWidget);
     expect(find.text('Keluar Akun'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen shows SkeletonShimmerHost while loading empty cache then renders user name',
+      (tester) async {
+    final completer = Completer<UserEntity?>();
+    final authRepo = _TestAuthRepository(() => completer.future);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          recommendationRepositoryProvider.overrideWithValue(
+            _TestRecommendationRepository(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: HomeScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(SkeletonShimmerHost), findsOneWidget);
+    expect(find.textContaining('Samsul'), findsNothing);
+    expect(find.textContaining('Sahabat EVA'), findsNothing);
+
+    completer.complete(
+      const UserEntity(id: 'u_2', name: 'Nadia Putri', email: 'nadia@eva.ai'),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(SkeletonShimmerHost), findsNothing);
+    expect(find.text('Halo, Nadia Putri!'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen shows retry state without Samsul/dummy when /auth/me fails on empty cache',
+      (tester) async {
+    int attempts = 0;
+    final authRepo = _TestAuthRepository(() async {
+      attempts++;
+      if (attempts == 1) {
+        throw Exception('network timeout');
+      }
+      return const UserEntity(id: 'u_3', name: 'Oktavian Eka', email: 'oktavian@eva.ai');
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          recommendationRepositoryProvider.overrideWithValue(
+            _TestRecommendationRepository(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: HomeScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byType(SkeletonShimmerHost), findsNothing);
+    expect(find.text('Profil belum termuat'), findsOneWidget);
+    expect(find.text('Muat ulang profil'), findsOneWidget);
+    expect(find.textContaining('Samsul'), findsNothing);
+    expect(find.textContaining('Sahabat EVA'), findsNothing);
+
+    await tester.tap(find.text('Muat ulang profil'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('Halo, Oktavian Eka!'), findsOneWidget);
+  });
+
+  testWidgets('HomeScreen displays cached user name immediately without skeleton shimmer',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'user_name': 'Nadia Putri', 'user_email': 'nadia@eva.ai'});
+    final completer = Completer<UserEntity?>();
+    final authRepo = _TestAuthRepository(() => completer.future);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(authRepo),
+          recommendationRepositoryProvider.overrideWithValue(
+            _TestRecommendationRepository(),
+          ),
+        ],
+        child: const MaterialApp(
+          home: HomeScreen(),
+        ),
+      ),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(find.byType(SkeletonShimmerHost), findsNothing);
+    expect(find.text('Halo, Nadia Putri!'), findsOneWidget);
   });
 }
 

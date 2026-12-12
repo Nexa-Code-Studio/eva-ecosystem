@@ -224,10 +224,17 @@ class AppConfig {
           await setTokens(accessToken: newAccess, refreshToken: newRefresh);
           if (data['user'] is Map<String, dynamic>) {
             final userMap = data['user'] as Map<String, dynamic>;
-            await setUserInfo(
-              name: userMap['name']?.toString() ?? _cachedUserName ?? 'Sahabat EVA',
-              email: userMap['email']?.toString() ?? _cachedUserEmail ?? '',
-            );
+            final refreshedName = userMap['name']?.toString().trim();
+            final effectiveName =
+                (refreshedName != null && refreshedName.isNotEmpty)
+                    ? refreshedName
+                    : _cachedUserName;
+            if (effectiveName != null && effectiveName.isNotEmpty) {
+              await setUserInfo(
+                name: effectiveName,
+                email: userMap['email']?.toString().trim() ?? _cachedUserEmail ?? '',
+              );
+            }
           }
           return true;
         }
@@ -264,19 +271,19 @@ class AppConfig {
   /// Get cached user phone number
   static Future<String?> getUserPhone() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('user_phone') ?? '+62 812-3456-7890';
+    return prefs.getString('user_phone');
   }
 
   /// Get cached user gender
   static Future<String?> getUserGender() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('user_gender') ?? 'Laki-laki';
+    return prefs.getString('user_gender');
   }
 
   /// Get cached user birth date
   static Future<String?> getUserBirthDate() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('user_birth_date') ?? '18 Agustus 2002';
+    return prefs.getString('user_birth_date');
   }
 
   /// Save detailed user profile data
