@@ -9,6 +9,7 @@ import 'package:eva_mobile/widgets/app_back_button.dart';
 import 'package:eva_mobile/widgets/app_snack_bar.dart';
 import 'package:eva_mobile/widgets/custom_button.dart';
 import 'package:eva_mobile/widgets/glass_card.dart';
+import 'package:eva_mobile/widgets/skeleton_shimmer.dart';
 import 'package:eva_mobile/features/chat/presentation/providers/chat_provider.dart';
 import 'package:eva_mobile/features/coin/presentation/providers/coin_provider.dart';
 import 'package:eva_mobile/features/diary/presentation/providers/diary_provider.dart';
@@ -22,8 +23,10 @@ class ProfileScreen extends ConsumerStatefulWidget {
 }
 
 class ProfileScreenState extends ConsumerState<ProfileScreen> {
-  String _userName = 'Pengguna EVA';
+  String? _userName;
   String _userEmail = '';
+  bool _isUserLoading = true;
+  bool _userLoadError = false;
   String _userPhone = '';
   String _userGender = '';
   String _userBirthDate = '';
@@ -37,15 +40,7 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
     _loadProfileData();
   }
 
-  String get _userInitials {
-    final parts = _userName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
-    }
-    return 'LU';
-  }
+  String get _userInitials => computeUserInitials(_userName);
 
   @override
   void initState() {
@@ -54,22 +49,33 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _loadProfileData() async {
-    // 1. Cached profile info
-    final cachedName = await AppConfig.getUserName();
-    final cachedEmail = await AppConfig.getUserEmail();
+    if (_userName == null || _userName!.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _isUserLoading = true;
+          _userLoadError = false;
+        });
+      } else {
+        _isUserLoading = true;
+        _userLoadError = false;
+      }
+    }
+
+    // 1. Cached profile info (only populate real cached values; never inject demo credentials)
+    final cached = await readCachedUserInfo();
     final cachedPhone = await AppConfig.getUserPhone();
     final cachedGender = await AppConfig.getUserGender();
     final cachedBirthDate = await AppConfig.getUserBirthDate();
 
     if (mounted) {
       setState(() {
-        if (cachedName != null && cachedName.isNotEmpty) {
-          _userName = cachedName;
+        if (cached.hasName) {
+          _userName = cached.name;
+          _isUserLoading = false;
+          _userLoadError = false;
         }
-        if (cachedEmail != null && cachedEmail.isNotEmpty) {
-          _userEmail = cachedEmail;
-        } else {
-          _userEmail = AppConfig.demoEmail;
+        if (cached.email != null) {
+          _userEmail = cached.email!;
         }
         if (cachedPhone != null && cachedPhone.isNotEmpty) {
           _userPhone = cachedPhone;
@@ -85,15 +91,34 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     // 2. Fetch /auth/me via AuthRepository
     try {
-      final user = await ref.read(authRepositoryProvider).getCurrentUser();
-      if (user != null && mounted) {
-        setState(() {
-          _userName = user.name;
-          _userEmail = user.email;
-        });
-        await AppConfig.setUserInfo(name: user.name, email: user.email);
+      final user = await fetchAndCacheCurrentUser(ref.read(authRepositoryProvider));
+      if (mounted) {
+        if (user != null && user.name.trim().isNotEmpty) {
+          setState(() {
+            _userName = user.name.trim();
+            _userEmail = user.email.trim();
+            _isUserLoading = false;
+            _userLoadError = false;
+          });
+        } else {
+          setState(() {
+            _isUserLoading = false;
+            if (_userName == null || _userName!.isEmpty) {
+              _userLoadError = true;
+            }
+          });
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _isUserLoading = false;
+          if (_userName == null || _userName!.isEmpty) {
+            _userLoadError = true;
+          }
+        });
+      }
+    }
 
     // 3. Fetch primary emergency contact via AuthRepository
     try {
@@ -137,7 +162,7 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   void _showEditProfileModal() {
-    final nameCtrl = TextEditingController(text: _userName);
+    final nameCtrl = TextEditingController(text: _userName ?? '');
     final phoneCtrl = TextEditingController(text: _userPhone);
     String selectedGender = _userGender;
 
@@ -460,90 +485,141 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
                 GlassCard(
                   width: double.infinity,
                   padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: [
-                      Stack(
-                        children: [
-                          Container(
-                            width: 68,
-                            height: 68,
-                            decoration: const BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [Color(0xFF8B93FF), Color(0xFF5358CB)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                _userInitials,
-                                style: const TextStyle(
-                                  fontSize: 24,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
+                  child: (_isUserLoading && (_userName == null || _userName!.isEmpty))
+                      ? const SkeletonShimmerHost(
+                          child: Row(
+                            children: [
+                              SkeletonCircle(size: 68),
+                              SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    SkeletonLine(width: 150, height: 18),
+                                    SizedBox(height: 8),
+                                    SkeletonLine(width: 190, height: 13),
+                                  ],
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                          Positioned(
-                            bottom: 0,
-                            right: 0,
-                            child: GestureDetector(
-                              onTap: () {
-                                AppSnackBar.show(
-                                  context,
-                                  message: 'Fitur penggantian foto profil akan segera hadir.',
-                                );
-                              },
-                              child: Container(
-                                width: 24,
-                                height: 24,
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(color: Colors.white, width: 2),
-                                ),
-                                child: const Icon(
-                                  Icons.camera_alt_rounded,
-                                  size: 12,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(width: 16),
-                          Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                        )
+                      : Row(
                           children: [
-                            Text(
-                              _userName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.textPrimary,
-                              ),
+                            Stack(
+                              children: [
+                                Container(
+                                  width: 68,
+                                  height: 68,
+                                  decoration: const BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: LinearGradient(
+                                      colors: [Color(0xFF8B93FF), Color(0xFF5358CB)],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
+                                  ),
+                                  child: Center(
+                                    child: _userInitials.isNotEmpty
+                                        ? Text(
+                                            _userInitials,
+                                            style: const TextStyle(
+                                              fontSize: 24,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.white,
+                                            ),
+                                          )
+                                        : const Icon(
+                                            Icons.person_outline_rounded,
+                                            size: 30,
+                                            color: Colors.white,
+                                          ),
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: 0,
+                                  right: 0,
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      AppSnackBar.show(
+                                        context,
+                                        message: 'Fitur penggantian foto profil akan segera hadir.',
+                                      );
+                                    },
+                                    child: Container(
+                                      width: 24,
+                                      height: 24,
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(color: Colors.white, width: 2),
+                                      ),
+                                      child: const Icon(
+                                        Icons.camera_alt_rounded,
+                                        size: 12,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              _userEmail.isNotEmpty ? _userEmail : 'Email belum diatur',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.inter(
-                                fontSize: 13,
-                                color: AppColors.textSecondary,
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    (_userName != null && _userName!.isNotEmpty)
+                                        ? _userName!
+                                        : 'Gagal memuat profil',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.inter(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  if (_userLoadError && (_userName == null || _userName!.isEmpty))
+                                    GestureDetector(
+                                      onTap: _loadProfileData,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.refresh_rounded,
+                                            size: 14,
+                                            color: AppColors.primary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            'Muat ulang',
+                                            style: GoogleFonts.inter(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppColors.primary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    )
+                                  else
+                                    Text(
+                                      _userEmail.isNotEmpty ? _userEmail : 'Email belum diatur',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.inter(
+                                        fontSize: 13,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
                 ),
 
                 const SizedBox(height: 14),
@@ -709,56 +785,73 @@ class ProfileScreenState extends ConsumerState<ProfileScreen> {
                 GlassCard.surface(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Column(
-                    children: [
-                      _buildInfoRow(
-                        icon: Icons.person_outline_rounded,
-                        label: 'Nama Lengkap',
-                        value: _userName,
-                      ),
-                      const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
-                      _buildInfoRow(
-                        icon: Icons.mail_outline_rounded,
-                        label: 'Alamat Email',
-                        value: _userEmail.isNotEmpty ? _userEmail : 'Belum diatur',
-                        badge: _userEmail.isNotEmpty
-                            ? Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                                decoration: BoxDecoration(
-                                  color: AppColors.successContainer,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  'Terverifikasi',
-                                  style: GoogleFonts.inter(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.successDark,
-                                  ),
-                                ),
-                              )
-                            : null,
-                      ),
-                      const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
-                      _buildInfoRow(
-                        icon: Icons.phone_outlined,
-                        label: 'Nomor Telepon',
-                        value: _userPhone.isNotEmpty ? _userPhone : 'Belum diatur',
-                      ),
-                      const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
-                      _buildInfoRow(
-                        icon: Icons.cake_outlined,
-                        label: 'Tanggal Lahir',
-                        value: _userBirthDate.isNotEmpty ? _userBirthDate : 'Belum diatur',
-                      ),
-                      const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
-                      _buildInfoRow(
-                        icon: Icons.face_outlined,
-                        label: 'Jenis Kelamin',
-                        value: _userGender.isNotEmpty ? _userGender : 'Belum diatur',
-                      ),
-                    ],
-                  ),
+                  child: (_isUserLoading && (_userName == null || _userName!.isEmpty))
+                      ? const SkeletonShimmerHost(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SkeletonLine(width: 90, height: 11),
+                              SizedBox(height: 6),
+                              SkeletonLine(width: 170, height: 15),
+                              Divider(height: 16, thickness: 0.6, color: AppColors.divider),
+                              SkeletonLine(width: 90, height: 11),
+                              SizedBox(height: 6),
+                              SkeletonLine(width: 210, height: 15),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          children: [
+                            _buildInfoRow(
+                              icon: Icons.person_outline_rounded,
+                              label: 'Nama Lengkap',
+                              value: (_userName != null && _userName!.isNotEmpty)
+                                  ? _userName!
+                                  : 'Belum tersedia',
+                            ),
+                            const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
+                            _buildInfoRow(
+                              icon: Icons.mail_outline_rounded,
+                              label: 'Alamat Email',
+                              value: _userEmail.isNotEmpty ? _userEmail : 'Belum diatur',
+                              badge: _userEmail.isNotEmpty
+                                  ? Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.successContainer,
+                                        borderRadius: BorderRadius.circular(999),
+                                      ),
+                                      child: Text(
+                                        'Terverifikasi',
+                                        style: GoogleFonts.inter(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.successDark,
+                                        ),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
+                            _buildInfoRow(
+                              icon: Icons.phone_outlined,
+                              label: 'Nomor Telepon',
+                              value: _userPhone.isNotEmpty ? _userPhone : 'Belum diatur',
+                            ),
+                            const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
+                            _buildInfoRow(
+                              icon: Icons.cake_outlined,
+                              label: 'Tanggal Lahir',
+                              value: _userBirthDate.isNotEmpty ? _userBirthDate : 'Belum diatur',
+                            ),
+                            const Divider(height: 16, thickness: 0.6, color: AppColors.divider),
+                            _buildInfoRow(
+                              icon: Icons.face_outlined,
+                              label: 'Jenis Kelamin',
+                              value: _userGender.isNotEmpty ? _userGender : 'Belum diatur',
+                            ),
+                          ],
+                        ),
                 ),
 
                 const SizedBox(height: 24),

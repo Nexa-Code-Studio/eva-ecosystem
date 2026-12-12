@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-import '../../../../config/app_config.dart';
 import '../../../../theme/app_colors.dart';
+import '../../../../widgets/skeleton_shimmer.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../auth/presentation/screens/profile_screen.dart';
 import '../../../home/presentation/widgets/profile_dropdown_modal.dart';
 import '../providers/care_provider.dart';
@@ -29,8 +30,10 @@ class CareScreenState extends ConsumerState<CareScreen> {
   final GlobalKey _profileButtonKey = GlobalKey();
   OverlayEntry? _profileOverlayEntry;
 
-  String _userName = 'Pengguna EVA';
-  String _userEmail = 'user@eva.ai';
+  String? _userName;
+  String _userEmail = '';
+  bool _isUserLoading = true;
+  bool _userLoadError = false;
 
   @override
   void initState() {
@@ -46,25 +49,49 @@ class CareScreenState extends ConsumerState<CareScreen> {
   }
 
   Future<void> _loadUserInfo() async {
-    final name = await AppConfig.getUserName();
-    final email = await AppConfig.getUserEmail();
-    if (mounted) {
+    _userLoadError = false;
+    if (_userName == null || _userName!.isEmpty) {
+      _isUserLoading = true;
+    }
+
+    final cached = await readCachedUserInfo();
+    if (!mounted) return;
+    if (cached.hasName) {
       setState(() {
-        if (name != null && name.isNotEmpty) _userName = name;
-        if (email != null && email.isNotEmpty) _userEmail = email;
+        _userName = cached.name;
+        if (cached.email != null) _userEmail = cached.email!;
+        _isUserLoading = false;
+        _userLoadError = false;
+      });
+    } else if (cached.email != null) {
+      _userEmail = cached.email!;
+    }
+
+    try {
+      final user = await fetchAndCacheCurrentUser(ref.read(authRepositoryProvider));
+      if (!mounted) return;
+      setState(() {
+        if (user != null && user.name.trim().isNotEmpty) {
+          _userName = user.name.trim();
+          _userEmail = user.email.trim();
+          _userLoadError = false;
+        } else if (_userName == null || _userName!.isEmpty) {
+          _userLoadError = true;
+        }
+        _isUserLoading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _isUserLoading = false;
+        if (_userName == null || _userName!.isEmpty) {
+          _userLoadError = true;
+        }
       });
     }
   }
 
-  String get _userInitials {
-    final parts = _userName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
-    }
-    return 'EV';
-  }
+  String get _userInitials => computeUserInitials(_userName);
 
   void _removeProfileOverlay() {
     _profileOverlayEntry?.remove();
@@ -98,8 +125,13 @@ class CareScreenState extends ConsumerState<CareScreen> {
             child: Material(
               color: Colors.transparent,
               child: ProfileDropdownModal(
-                userName: _userName,
+                userName: _userName ?? '',
                 userEmail: _userEmail,
+                isUserLoading: _isUserLoading && (_userName == null || _userName!.isEmpty),
+                onRetryUser: () {
+                  _removeProfileOverlay();
+                  _loadUserInfo();
+                },
                 onProfileTap: () {
                   _removeProfileOverlay();
                   Navigator.push(
@@ -184,32 +216,44 @@ class CareScreenState extends ConsumerState<CareScreen> {
                       GestureDetector(
                         key: _profileButtonKey,
                         onTap: _toggleProfileDropdown,
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AppColors.primaryContainer,
-                            border: Border.all(color: Colors.white, width: 2),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.12),
-                                blurRadius: 10,
-                                offset: const Offset(0, 3),
+                        child: (_isUserLoading && (_userName == null || _userName!.isEmpty))
+                            ? const SkeletonShimmerHost(
+                                child: SkeletonCircle(size: 44),
+                              )
+                            : Container(
+                                width: 44,
+                                height: 44,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.primaryContainer,
+                                  border: Border.all(color: Colors.white, width: 2),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: AppColors.primary.withValues(alpha: 0.12),
+                                      blurRadius: 10,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Center(
+                                  child: _userInitials.isNotEmpty
+                                      ? Text(
+                                          _userInitials,
+                                          style: GoogleFonts.inter(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.primary,
+                                          ),
+                                        )
+                                      : Icon(
+                                          _userLoadError
+                                              ? Icons.refresh_rounded
+                                              : Icons.person_outline_rounded,
+                                          size: 20,
+                                          color: AppColors.primary,
+                                        ),
+                                ),
                               ),
-                            ],
-                          ),
-                          child: Center(
-                            child: Text(
-                              _userInitials,
-                              style: GoogleFonts.inter(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.primary,
-                              ),
-                            ),
-                          ),
-                        ),
                       ),
                     ],
                   ),

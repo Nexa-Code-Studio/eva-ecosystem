@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'package:eva_mobile/theme/app_colors.dart';
+import 'package:eva_mobile/features/auth/presentation/providers/auth_provider.dart';
 import 'package:eva_mobile/features/coin/presentation/providers/coin_provider.dart';
+import 'package:eva_mobile/widgets/skeleton_shimmer.dart';
 
 /// Floating profile dropdown modal inspired by modern glass design,
 /// styled specifically with Eva AI purple theme and interactive coin balance banner.
@@ -11,6 +13,8 @@ class ProfileDropdownModal extends ConsumerWidget {
   final String userName;
   final String userEmail;
   final int? coinBalance;
+  final bool isUserLoading;
+  final VoidCallback? onRetryUser;
   final VoidCallback onProfileTap;
   final VoidCallback onEmergencyContactsTap;
   final VoidCallback onSettingsTap;
@@ -22,6 +26,8 @@ class ProfileDropdownModal extends ConsumerWidget {
     required this.userName,
     required this.userEmail,
     this.coinBalance,
+    this.isUserLoading = false,
+    this.onRetryUser,
     required this.onProfileTap,
     required this.onEmergencyContactsTap,
     required this.onSettingsTap,
@@ -29,15 +35,7 @@ class ProfileDropdownModal extends ConsumerWidget {
     this.onCoinTap,
   });
 
-  String get _userInitials {
-    final parts = userName.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 2 && parts[0].isNotEmpty && parts[1].isNotEmpty) {
-      return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
-    } else if (parts.isNotEmpty && parts[0].isNotEmpty) {
-      return parts[0].substring(0, parts[0].length >= 2 ? 2 : 1).toUpperCase();
-    }
-    return 'SA';
-  }
+  String get _userInitials => computeUserInitials(userName);
 
   void _handleCoinTap(BuildContext context) {
     if (onCoinTap != null) {
@@ -80,65 +78,106 @@ class ProfileDropdownModal extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // 1. User Info Header
-          Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [AppColors.primaryLight, AppColors.primary],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  border: Border.all(
-                    color: AppColors.primaryContainer,
-                    width: 2,
-                  ),
-                ),
-                child: Center(
-                  child: Text(
-                    _userInitials,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
+          if (isUserLoading && userName.trim().isEmpty)
+            const SkeletonShimmerHost(
+              child: Row(
+                children: [
+                  SkeletonCircle(size: 44),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonLine(width: 120, height: 15),
+                        SizedBox(height: 6),
+                        SkeletonLine(width: 165, height: 12),
+                      ],
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      userName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.textPrimary,
-                      ),
+            )
+          else
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [AppColors.primaryLight, AppColors.primary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      userEmail.isNotEmpty ? userEmail : 'Email belum diatur',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.inter(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.textSecondary,
-                      ),
+                    border: Border.all(
+                      color: AppColors.primaryContainer,
+                      width: 2,
                     ),
-                  ],
+                  ),
+                  child: Center(
+                    child: _userInitials.isNotEmpty
+                        ? Text(
+                            _userInitials,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(
+                            Icons.person_outline_rounded,
+                            size: 22,
+                            color: Colors.white,
+                          ),
+                  ),
                 ),
-              ),
-            ],
-          ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        userName.trim().isNotEmpty
+                            ? userName.trim()
+                            : 'Gagal memuat profil',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.inter(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      if (userName.trim().isEmpty && onRetryUser != null)
+                        InkWell(
+                          onTap: onRetryUser,
+                          child: Text(
+                            'Muat ulang',
+                            style: GoogleFonts.inter(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.primary,
+                            ),
+                          ),
+                        )
+                      else
+                        Text(
+                          userEmail.isNotEmpty ? userEmail : 'Email belum diatur',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.inter(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
 
           const SizedBox(height: 14),
 
