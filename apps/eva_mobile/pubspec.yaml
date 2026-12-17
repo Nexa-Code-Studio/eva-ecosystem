@@ -47,6 +47,7 @@ dependencies:
   wakelock_plus: ^1.2.8
   webrtc_client:
     path: ../../packages/webrtc_client
+  marionette_flutter: ^1.0.0
 
 dev_dependencies:
   flutter_test:
